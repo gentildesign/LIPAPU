@@ -81,7 +81,9 @@ for (const id of ids.split(',')) {
           if (!p || p[0] < 8 || p[1] < 8 || p[0] > W - 8 || p[1] > H - 8) continue;
           if (c.pickCtl(p[0], p[1]) === k) out.push([k.id, p[0], p[1]]);
         }
-        const own = game.session.stage.scene.getActiveMeshes().data.filter((m) => m && (m.name.includes('deckCk') || m.name.includes('_ck_'))).length;
+        const am = game.session.stage.scene.getActiveMeshes();
+        let own = 0;
+        for (let i = 0; i < am.length; i++) if (am.data[i].name.includes('deckCk') || am.data[i].name.includes('_ck_')) own++;
         return { draws: live.draws, meshes: live.meshes, own, tris: Math.round(live.tris), fps: Math.round(live.fps), out };
       }, [W, H]);
       let n = 0;

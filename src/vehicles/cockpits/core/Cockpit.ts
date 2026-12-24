@@ -382,10 +382,12 @@ export abstract class Cockpit implements CockpitApi {
     return [g.X / S, 1 - (g.Y + g.H) / S, (g.X + g.W) / S, 1 - g.Y / S];
   }
   /** Display: a dynamic texture drawn `hz` times a second while powered. */
-  protected screen(id: string, P: Panel, x: number, y: number, w: number, h: number, pw: number, ph: number, draw: Screen['draw'], o: { hz?: number; on?: () => boolean; bright?: () => number; bezel?: number; depth?: number; analog?: boolean } = {}): Screen {
+  protected screen(id: string, P: Panel, x: number, y: number, w: number, h: number, pw: number, ph: number, draw: Screen['draw'], o: { hz?: number; on?: () => boolean; bright?: () => number; bezel?: number; depth?: number; analog?: boolean; hud?: boolean } = {}): Screen {
     const tex = this.b.canvas('ckS' + id, pw, ph, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, pw, ph); }, true);
     const sc: Screen = { id, tex, mat: null, w: pw, h: ph, hz: o.hz ?? 12, t: Math.random() * 0.1, on: o.on ?? (() => true), bright: o.bright ?? (() => 1), draw, dark: false, analog: !!o.analog };
     if (o.analog) this.matDefs.set('ckS' + id, () => this.b.paint('ckS' + id, '#ffffff', 0.22, 0, (m) => { m.maxSimultaneousLights = 6; m.albedoTexture = tex; m.emissiveTexture = tex; m.emissiveColor.set(1, 0.93, 0.8); m.emissiveIntensity = 0; m.environmentIntensity = 0.45; sc.mat = m; }));
+    // Head-up display: the drawing lights the glass of the combiner and its black lets the outside through
+    else if (o.hud) this.matDefs.set('ckS' + id, () => this.b.paint('ckS' + id, '#000000', 1, 0, (m) => { m.emissiveTexture = tex; m.emissiveColor.set(1.4, 1.4, 1.4); m.emissiveIntensity = 0.95; tex.getAlphaFromRGB = true; m.opacityTexture = tex; m.transparencyMode = 2; m.alphaMode = 1; m.backFaceCulling = false; m.directIntensity = 0; m.environmentIntensity = 0; m.specularIntensity = 0; m.useRadianceOverAlpha = false; m.useSpecularOverAlpha = false; sc.mat = m; }));
     else this.matDefs.set('ckS' + id, () => this.b.paint('ckS' + id, '#000000', 0.5, 0, (m) => { m.emissiveTexture = tex; m.emissiveColor.set(1, 1, 1); m.emissiveIntensity = 0.95; m.directIntensity = 0.25; m.environmentIntensity = 0.22; sc.mat = m; }));
     // A negative depth sets the display back in an opening of the panel, with walls around it
     const d = o.depth ?? 0.0015, a = P.at(x - w / 2, y - h / 2, -d), b2 = P.at(x + w / 2, y - h / 2, -d), c2 = P.at(x + w / 2, y + h / 2, -d), e = P.at(x - w / 2, y + h / 2, -d);

@@ -822,6 +822,7 @@ export class AircraftSession extends Session {
       press: (a) => input.press(a),
       knob: (k, d) => this.knob(k, d),
       throttle: (v) => { if (A.at) { A.at = false; toast(T('Autothrust off: manual thrust')); } input.lever = clamp01(v); },
+      reheat: (on) => { if (!this.spec.afterburner || on === S.reheatOn) return; if (on) { input.lever = 1; S.throttle = 1; if (S.anyRunning) this.rig.shake(0.22); } S.reheatOn = on; audio.play('switch'); },
       flaps: (i) => {
         const n = clamp(Math.round(i), 0, this.spec.flapSteps);
         if (n === S.flapIndex) return;

@@ -16,6 +16,8 @@ export interface CockpitBus {
   knob(k: Knob, d: number): void;
   /** Thrust lever position 0..1 (all engines together: the flight model has one thrust setting). */
   throttle(v: number): void;
+  /** Afterburner on (thrust lever at full) or off, for the aircraft that have one. */
+  reheat(on: boolean): void;
   /** Flap step 0..flapSteps. */
   flaps(i: number): void;
   gear(down: boolean): void;

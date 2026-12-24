@@ -15,7 +15,7 @@ Tout est construit en code TypeScript (Babylon.js), sans fichier 3D ni image ext
 | 04 | Okapi N200 (`narrow`) | biréacteur court-courrier à mini-manches | `airbus/SideStickLiner.ts`, `ecam.ts` | voir le rapport du banc | 9 |
 | 05 | Bonobo W300 (`wide`) | biréacteur long-courrier à mini-manches | même classe que l'Okapi, cabine plus large, troisième MCDU | voir le rapport du banc | 9 |
 | 06 | Likasi N800 (`n800`) | biréacteur court-courrier à manches classiques | `n800/LikasiN800.ts`, `displays.ts` | voir le rapport du banc | 8 |
-| 01 | Simba F-1, Nkoy F-2, Mbemba F-3 | chasseurs fictifs non armés | pas encore livré | — | — |
+| 01 | Simba F-1 (`falcon`), Nkoy F-2 (`raptor`), Mbemba F-3 (`viper`) | chasseurs fictifs non armés | `fighter/FighterPit.ts`, `hud.ts` | voir le rapport du banc | 5 |
 
 Les avions qui n'ont pas de cockpit interactif gardent leur cockpit d'origine, sans changement.
 
@@ -23,6 +23,11 @@ L'Okapi et le Bonobo partagent un seul module, comme les deux familles d'avions 
 pilotage commun : même planche, même FCU, mêmes panneaux. Seuls changent la largeur de la cabine (prise sur la
 coque extérieure), le nombre de MCDU et l'inscription du pylône. Un Airbus ne devient jamais un Boeing : le N800 a son
 propre module, avec manches, MCP, panneau de démarrage et poignées feu à la Boeing.
+
+Les trois chasseurs partagent une classe, mais pas un poste : le Simba F-1 a trois écrans carrés et un manche
+central, le Nkoy F-2 un grand écran panoramique tactile, un mini-manche à droite et deux manettes, le Mbemba F-3 deux
+écrans, des instruments de secours à aiguilles et une planche turquoise. Aucun n'a de panneau d'armement : ce sont
+des avions de démonstration, et rien de militaire n'entre dans un cockpit civil (ni l'inverse).
 
 ## 2. Utilisation en jeu
 
@@ -51,6 +56,7 @@ src/vehicles/cockpits/
   atr72/               Lokele 72
   n800/                Likasi N800
   airbus/              Okapi N200 et Bonobo W300 (SideStickLiner), écrans ECAM (ecam.ts)
+  fighter/             Simba F-1, Nkoy F-2, Mbemba F-3 (FighterPit), viseur tête haute et écrans (hud.ts)
   index.ts             registre : identifiant d'avion -> fabrique du cockpit
 src/sim/systems/Systems.ts   systèmes de bord simplifiés (électricité, APU, prélèvements, carburant,
                              hydraulique, démarrage, feux, alarmes), par famille d'avion
@@ -91,6 +97,7 @@ Le cockpit ne touche jamais directement au modèle de vol. Il passe par deux int
 | `press(action)` | une action du jeu, exactement comme sa touche |
 | `knob(k, d)` | cible du pilote automatique, un cran à la fois |
 | `throttle(v)` | manettes 0..1 (désengage l'automanette, comme sur l'avion) |
+| `reheat(on)` | postcombustion allumée ou éteinte (avions qui en ont une), comme la touche du jeu |
 | `flaps(i)`, `gear(down)`, `speedBrake(out)`, `parkingBrake(on)`, `trim(d)` | leviers |
 | `ap.toggle`, `ap.bug`, `ap.lateral`, `ap.vertical`, `ap.approach`, `ap.disconnect`, `ap.autothrust`, `ap.managed` | pilote automatique et automanette |
 | `route.direct(i)` | direct vers un point du plan de vol |
@@ -111,6 +118,10 @@ Toutes sont additives : les avions sans cockpit interactif se comportent exactem
 | `sim/AircraftSim.ts` | `trim(d)` décale la trajectoire tenue | volants de compensation |
 | `core/types.ts` | `lamps` facultatif dans la télémétrie | feux extérieurs un par un |
 | `vehicles/models/*` | l'avion expose son cockpit interactif et la vue de chaque place | intégration au modèle |
+| `game/AircraftSession.ts` | `reheat(on)` dans le bus | cran AB de la manette des chasseurs |
+| `vehicles/models/fighter.ts` | cockpit interactif pour l'avion piloté (les avions garés gardent l'ancien) ; la formule de la verrière est mise en fonction (`canopyK`, même résultat) et donne sa largeur au cockpit ; feux extérieurs suivant les interrupteurs quand l'avion a ses systèmes ; cockpit masqué hors de la vue cockpit | intégration au modèle ; les interrupteurs de feux doivent agir |
+| `sim/systems/Systems.ts` | le démarreur à turbine des chasseurs demande la barre continue sous tension (`dcV`), et non la seule tension de la batterie | batterie coupée, il tournait quand même ; les autres familles testaient déjà la barre |
+| `vehicles/cockpits/core/Cockpit.ts` | option `hud` des écrans : le noir du dessin est transparent, la lumière s'ajoute au paysage | verre du viseur tête haute |
 
 ## 5. Détail par cockpit
 
@@ -178,6 +189,50 @@ NAV1 ; en vol : CMD A, HDG SEL, altitude, V/S, LVL CHG et N1, A/T, déconnexion.
 | Poignées feu : coupent le carburant dans la logique du cockpit seulement | MOYEN |
 | Jauges moteurs synthétiques (N1, EGT, N2, débit) issues des systèmes simplifiés | MOYEN |
 
+### Simba F-1, Nkoy F-2, Mbemba F-3 (chasseurs de démonstration)
+
+Le cockpit prend ses mesures sur l'avion extérieur : la largeur de la verrière à chaque hauteur et la coque à chaque
+station. Rien ne dépasse de la verrière, l'auvent suit sa courbe, la cloison avant ferme le puits des jambes.
+
+Panneaux et commandes :
+
+- **Auvent** : viseur tête haute sur son projecteur (échelle d'assiette conforme au paysage, vecteur vitesse, cap,
+  vitesse, altitude, Mach, G, incidence, vitesse verticale, hauteur radio, mode du pilote automatique, PC, train,
+  alarmes « PULL UP » et décrochage) ; poste de commande avant avec clavier et écran (COM, HDG, ALT, A/P, BARO),
+  luminosité du viseur ; alarmes générales rouge et orange.
+- **Planche** : F-1, trois écrans de 14,5 cm ; F-3, deux écrans et anémomètre, horizon et altimètre à aiguilles
+  (calage, appui : standard) ; F-2, un écran panoramique de 60 cm en deux fenêtres, onglets tactiles (pages, échelle,
+  échange des fenêtres). Chaque écran a ses touches de page (HSI, ENG, FUEL, SYS, CHK), d'échelle et sa luminosité.
+- **Panneau gauche avant** : levier de train et ses trois voyants, voyant de transit, volets à trois positions, frein
+  de parking, test des voyants. **Panneau droit avant** : horizon de secours (F-1 et F-2) et voyants d'alarme
+  (GEN, FUEL LOW, SEAT, CANOPY, JFS RUN, PARK BRK, SPD BRK, AP).
+- **Console gauche** : manette des gaz à crans OFF (coupure carburant), IDLE, 20 à 80 %, MIL (plein sec), AB
+  (postcombustion) ; deux manettes liées sur le F-2 ; démarreur à turbine, interrupteurs moteur et carburant sous
+  cache, allumage, aérofrein, trim ; feux NAV, ANTI-COLL, STROBE, roulage/atterrissage.
+- **Console droite** : batterie, génératrice, éclairage de planche et d'ambiance, verrière, sécurité du siège
+  éjectable ; mini-manche du F-2 avec déconnexion du pilote automatique et alternat radio.
+- **Manche central** (F-1, F-3) avec déconnexion du pilote automatique et alternat ; palonnier ; siège éjectable.
+
+Vues : place pilote, viseur tête haute, planche, console gauche, console droite.
+
+Fonctions testées (Simba F-1, Nkoy F-2 et Mbemba F-3) : démarrage au démarreur à turbine puis manette sur IDLE
+(régime 60 %), arrêt du démarreur, coupure par OFF ; crans de la manette jusqu'à MIL et AB, postcombustion allumée
+puis éteinte en revenant à MIL, en vol et au sol ; les deux manettes du F-2 ensemble ; train verrouillé au sol (le
+levier refuse et le dit), sorti puis rentré en vol ; volets ; aérofrein ; frein de parking ; feux extérieurs (lampes
+de l'avion) ; verrière et sécurité du siège ; pages et échelles des écrans ; clavier avant : fréquence (message si
+aucune station), pression en hPa, cap et altitude affichés au pilote automatique, A/P engagé sur le cap et l'altitude
+actuels, virage vers le cap tapé, montée vers l'altitude tapée ; calage STD de l'altimètre à aiguilles.
+
+| Hypothèse | Confiance |
+|---|---|
+| Les trois postes sont inventés (avions fictifs) ; l'organisation suit les chasseurs modernes (HUD, UFC, écrans à touches, consoles latérales) | MOYEN |
+| Viseur tête haute dessiné sur le verre, conforme depuis l'œil du pilote seulement (pas de collimation à l'infini) | MOYEN |
+| Pilote automatique de la simulation (cap et altitude, montée à vitesse) commandé par le clavier avant | FAIBLE |
+| Volets à trois positions ramenées aux crans de la simulation | MOYEN |
+| Les manettes du F-2 bougent ensemble (une poussée dans le modèle de vol) | MOYEN |
+| Le crochet d'appontage, les contre-mesures et tout armement sont absents : aucune fonction derrière, et ces avions n'en ont pas | — |
+| Poignée d'éjection : géométrie seulement (aucune fonction de la simulation) | — |
+
 ### Lokele 72 (biturbopropulseur) et Moineau 172
 
 Livrés et testés dans les étapes précédentes (manettes de puissance et de condition, inversion, train verrouillé
@@ -191,7 +246,7 @@ npm run dev
 ```
 
 ```bash
-node tools/qa/cockpits.mjs trainer,atr,n800,narrow,wide chrome
+node tools/qa/cockpits.mjs trainer,atr,n800,narrow,wide,falcon,raptor,viper chrome
 ```
 
 Le banc ouvre chaque cockpit au parking et :
@@ -222,7 +277,8 @@ entier est masqué hors des vues intérieures. Les chiffres relevés par le banc
 - Une seule radio COM a un effet (les contrôleurs du jeu) ; les autres radios sont réglables et affichées.
 - Les pannes ne sont pas simulées (feu moteur, perte hydraulique) : les systèmes réagissent aux interrupteurs du
   pilote, pas à des pannes aléatoires.
-- Les chasseurs du brief 01 n'ont pas encore leur cockpit.
+- Les chasseurs n'ont qu'une radio utile (les contrôleurs du jeu) : sans contrôleur dans la partie, le clavier avant
+  le dit en réglant une fréquence.
 
 ## 9. Recommandation : grands mondes
 

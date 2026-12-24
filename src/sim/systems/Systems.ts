@@ -352,7 +352,7 @@ export class AircraftSystems {
       // The start switch holds in GROUND until the engine runs, then springs back to OFF
       if (st === 0 && running && this.eng[i].n2 > 0.55) (k === 1 ? (s.start1 = 1) : (s.start2 = 1));
     } else {
-      crank = s.jfs > 0 && this.batV > 20;
+      crank = s.jfs > 0 && this.dcV > 20;
       fuelOn = s.throttleOff === 0 && s.fuelMaster > 0 && s.engMaster > 0;
       ign = s.ign > 0;
       cut = !fuelOn;
