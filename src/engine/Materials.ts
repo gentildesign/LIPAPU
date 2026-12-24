@@ -359,7 +359,7 @@ export class Materials {
    * Leaves, fronds and grass on alpha-tested cards. Each plant gets its own shade of green from its position, and leaves
    * light up when the sun shines through them.
    */
-  foliage(key: string, tex: Texture | DynamicTexture, tint: string, kind: 1 | 2 | 3 = 1): PBRMaterial {
+  foliage(key: string, tex: Texture | DynamicTexture, tint: string, kind: 1 | 2 | 3 = 1, bloom = 1): PBRMaterial {
     const m = this.pbr(key, '#ffffff', 0.92, 0, (mm) => {
       mm.albedoTexture = tex;
       mm.albedoColor = hex(tint);
@@ -380,7 +380,7 @@ export class Materials {
         vertexWorld: swayAt(kind, kind === 2 ? '1.0 - uvUpdated.y' : '0.0'),
         vertex: 'vOrg = finalWorld[3].xyz;',
         functions: 'float fH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
-        surface: `gRough=0.9; gMetal=0.; float up = 0.70+0.42*clamp(normalW.y*0.5+0.5,0.,1.);
+        surface: `${bloom < 1 ? `if (fH(floor(vOrg.xz*3.)+17.) > ${bloom.toFixed(2)}) discard;` : ''} gRough=0.9; gMetal=0.; float up = 0.70+0.42*clamp(normalW.y*0.5+0.5,0.,1.);
           float h1 = fH(floor(vOrg.xz*3.)+3.), h2 = fH(floor(vOrg.zx*3.)+9.);
           vec3 tint = mix(vec3(1.08,1.0,0.78), vec3(0.86,1.0,1.08), h1) * (0.84 + 0.3*h2);
           tint = mix(tint, vec3(1.3,1.02,0.5), step(0.94, h1) * ${kind === 3 ? '0.0' : '0.5'});

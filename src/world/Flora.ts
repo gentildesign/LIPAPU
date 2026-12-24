@@ -267,10 +267,13 @@ export interface TreeKind {
 export type TreeName = 'mango' | 'shade' | 'palm' | 'bush' | 'flame' | 'banana' | 'oilpalm';
 export type Climate = 'tropical' | 'highland' | 'temperate';
 
-/** Share of each kind among scattered trees. Flame trees also favour streets and bananas the yards next to houses. */
+/**
+ * Share of each kind among scattered trees. Flame trees also favour streets and bananas the yards next to houses; about
+ * six flowering trees in ten are in bloom.
+ */
 export const TREE_MIX: Record<Climate, [TreeName, number][]> = {
-  tropical: [['mango', 0.34], ['shade', 0.15], ['palm', 0.13], ['oilpalm', 0.08], ['flame', 0.12], ['banana', 0.11], ['bush', 0.07]],
-  highland: [['mango', 0.3], ['shade', 0.2], ['palm', 0.18], ['flame', 0.15], ['banana', 0.09], ['bush', 0.08]],
+  tropical: [['mango', 0.37], ['shade', 0.16], ['palm', 0.13], ['oilpalm', 0.08], ['flame', 0.08], ['banana', 0.11], ['bush', 0.07]],
+  highland: [['mango', 0.33], ['shade', 0.21], ['palm', 0.18], ['flame', 0.11], ['banana', 0.09], ['bush', 0.08]],
   temperate: [['mango', 0.46], ['shade', 0.26], ['palm', 0.21], ['bush', 0.07]],
 };
 
@@ -305,7 +308,7 @@ export function buildFlora(scene: Scene, mats: Materials, climate: Climate = 'tr
   /** Umbrella crown on low, wide-spreading limbs, flowers on top: the flame tree, or a taller jacaranda. */
   const flowering = (name: string, H: number, spread: number, flowerTint: string, seed: number): TreeKind => {
     const rnd = new Rng(seed), fine = leafTexture(scene, 'fine'), bloom = leafTexture(scene, 'flower');
-    const lm = mats.foliage(name + 'Leaf', fine, '#e4f2c4'), fm = mats.foliage(name + 'Bloom', bloom, flowerTint);
+    const lm = mats.foliage(name + 'Leaf', fine, '#e4f2c4'), fm = mats.foliage(name + 'Bloom', bloom, flowerTint, 1, 0.6);
     const T = new Geo(), C = new Geo(), Fl = new Geo(), FT = new Geo(), F = new Geo(), FF = new Geo(), fork = H * 0.3;
     const blobs: { c: V3; r: number; h: number }[] = [{ c: [0, H * 0.86, 0], r: spread * 0.5, h: H * 0.15 }];
     for (let i = 0; i < 5; i++) {

@@ -197,7 +197,9 @@ export class BuildingField {
   }
 
   private prepare(t: Tile, raw: BuildingRec[], rough: boolean) {
-    const { src } = this, list = this.roads && !rough ? clearStreets(raw, this.roads) : raw, ox = src.x0 + t.i * src.size, oz = src.z0 + t.j * src.size;
+    const { src } = this, ox = src.x0 + t.i * src.size, oz = src.z0 + t.j * src.size;
+    let list = this.roads && !rough ? clearStreets(raw, this.roads) : raw;
+    if (this.ruins.size) list = list.filter((b) => !this.ruins.has(ruinKey(b)));
     t.list = list;
     t.rough = rough;
     t.cellOf = new Uint8Array(list.length);
@@ -216,7 +218,7 @@ export class BuildingField {
     return Math.hypot(Math.max(x0 - x, 0, x - x0 - CELL), Math.max(z0 - z, 0, z - z0 - CELL));
   }
 
-  private buildCell(t: Tile, c: number) {
+  private buildCell(t: Tile, c: number, notify = true) {
     const W = new Writer(), S: SignSink = { p: [], n: [], uv: [], i: [] };
     const list: BuildingRec[] = [];
     for (let q = 0; q < t.list!.length; q++) if (t.cellOf![q] === c) { const b = t.list![q]; emitBuilding(W, S, b, this.height, this.roads, this.quarter(b.x, b.z)); list.push(t.list![q]); }
@@ -240,7 +242,7 @@ export class BuildingField {
     t.near[c] = out;
     t.dirty = true;
     const x0 = this.src.x0 + t.i * this.src.size + ((c % this.cells) + 0.5) * CELL, z0 = this.src.z0 + t.j * this.src.size + (Math.floor(c / this.cells) + 0.5) * CELL;
-    this.onCell?.(t.key * 64 + c, out, x0, z0, list);
+    if (notify) this.onCell?.(t.key * 64 + c, out, x0, z0, list);
   }
   private dropCell(t: Tile, c: number) {
     this.onCell?.(t.key * 64 + c, null, 0, 0, []);
@@ -290,6 +292,37 @@ export class BuildingField {
     }
   }
 
+  /** Buildings brought down during this visit: they stay down when their tile streams out and back in. */
+  private ruins = new Set<string>();
+
+  /**
+   * Takes a building out of the city: its cell is rebuilt without it and the distant view forgets it. Returns a mesh of
+   * the building as it stood, in world coordinates, for the collapse to animate (the caller disposes it).
+   */
+  destroy(b: BuildingRec): Mesh | null {
+    this.ruins.add(ruinKey(b));
+    for (const t of this.tiles.values()) {
+      const i = t.list?.indexOf(b) ?? -1;
+      if (i < 0) continue;
+      const c = t.cellOf![i];
+      t.list!.splice(i, 1);
+      t.cellOf = Uint8Array.from([...t.cellOf!.subarray(0, i), ...t.cellOf!.subarray(i + 1)]);
+      this.buildingsLoaded--;
+      // Trees and stalls around it stay as they are: nothing grows on the ruins
+      if (t.near[c]) { for (const m of t.near[c]!) m.dispose(); t.near[c] = null; this.buildCell(t, c, false); }
+      t.dirty = true;
+      break;
+    }
+    const W = new Writer(), S: SignSink = { p: [], n: [], uv: [], i: [] };
+    emitBuilding(W, S, b, this.height, this.roads, this.quarter(b.x, b.z));
+    if (!W.i.length) return null;
+    const m = W.mesh('collapse', this.scene);
+    m.material = this.mats.building(false);
+    m.isPickable = false;
+    m.receiveShadows = true;
+    return m;
+  }
+
   dispose() {
     for (const t of this.tiles.values()) {
       t.far?.dispose();
@@ -298,6 +331,8 @@ export class BuildingField {
     this.tiles.clear();
   }
 }
+
+const ruinKey = (b: BuildingRec) => `${Math.round(b.x * 4)}:${Math.round(b.z * 4)}`;
 
 /** Unit box without a floor: x,z in [-0.5, 0.5], y in [0, 1]. */
 function farBase(scene: Scene, name: string): Mesh {

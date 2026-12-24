@@ -6,6 +6,7 @@ import { dec, T } from '@/core/i18n';
 import { approach, clamp, clamp01, MS_TO_KT, smoothstep, wrapPi } from '@/core/math';
 import type { AssistLevel, LaunchConfig } from '@/core/types';
 import { Trail } from '@/effects/Effects';
+import { CrashFx } from '@/effects/Crash';
 import { Beacon, PathRibbon } from '@/effects/Guides';
 import type { Stage } from '@/engine/Stage';
 import { input } from '@/input/InputManager';
@@ -24,6 +25,7 @@ import { FighterModel } from '@/vehicles/models/fighter';
 import { atmo } from '@/weather/atmosphere';
 import type { Airport, RunwayEnd, Stand } from '@/world/Airport';
 import { Apron } from '@/world/Apron';
+import { buildingHeight, type BuildingRec } from '@/world/Buildings';
 import type { World } from '@/world/World';
 import { FWD, UP } from './axes';
 import type { Earth } from './Earth';
@@ -72,6 +74,13 @@ export class AircraftSession extends Session {
   private stand: Stand | null = null;
   lights = true;
   private crashT = 0;
+  /** Fire, smoke, debris and fallen buildings left by a crash. */
+  private wreck: CrashFx;
+  /** Velocity on the last frame before a crash: the impact itself has already slowed the aircraft down. */
+  private preVel = new Vector3();
+  private exploded = false;
+  /** Where the aircraft blew up: the camera stays on it while the fire burns. */
+  private blast = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   private tick = 0;
   warp = 1;
   /** Values chosen by the pilot on the autopilot panel; null = managed by the flight computer. */
@@ -179,13 +188,14 @@ export class AircraftSession extends Session {
     if (this.jet) this.smoke = new Trail(scene, 260, 14, 0.7, 5, [1, 0.72, 0.42, 0.75], 0.07);
     this.ribbon = new PathRibbon(scene, 46, 1.5, [1, 0.66, 0.14, 0.75], 420);
     this.beacon = new Beacon(scene, 9, 60, [1, 0.66, 0.14, 0.4]);
+    this.wreck = new CrashFx(scene, stage.mats, earth.ground, stage.q.level === 'low');
 
     S.onEvent = (k, ev) => this.event(k, ev);
     this.ph.onStep = (dt) => { S.step(dt); if ((this.tick++ & 1) === 0) this.auto.update(dt * 2); S.burn(dt); };
     this.ph.onAfterStep = () => S.after();
     this.ph.onImpact = (i) => { if (!S.crashed && i.kind !== 'terrain' && S.speed > 6 && i.force > S.mass * 12) S.crash('building'); };
-    earth.onMove = (dx, dy, dz) => { S.shift(dx, dy, dz, G); this.rig.shift(dx, dy, dz); this.puffs.clear(); for (const t of this.trails) t.clear(); this.smoke?.clear(); this.land = null; this.arrival = null; this.stand = null; live.target = null; };
-    earth.onWorld = (w) => { this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
+    earth.onMove = (dx, dy, dz) => { S.shift(dx, dy, dz, G); this.rig.shift(dx, dy, dz); this.puffs.clear(); this.wreck.shift(dx, dy, dz); this.blast.x += dx; this.blast.y += dy; this.blast.z += dz; for (const t of this.trails) t.clear(); this.smoke?.clear(); this.land = null; this.arrival = null; this.stand = null; live.target = null; };
+    earth.onWorld = (w) => { this.wreck.reset(); this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
     input.setContext('aircraft');
     input.onCanvasClick = (px, py) => { if (this.rig.mode === 'cockpit') { const a = this.model.pick(px, py); if (!a) return; audio.play('switch'); if (a.act) input.press(a.act); else if (a.knob) this.knob(...a.knob); } };
     audio.setVehicle(this.def);
@@ -353,18 +363,50 @@ export class AircraftSession extends Session {
       this.rig.shake(1);
       if (this.rig.mode !== 'cinematic') this.rig.setMode('chase');
       if (settings.get().vibration) input.pads.rumble(1, 1, 600);
-      // Dust or spray only: the game never shows destruction or casualties
+      // Dust or spray; then fire, debris and whatever building was hit. Nobody is ever shown hurt.
       for (let i = 0; i < 90; i++) this.puffs.add(p.x, Math.max(p.y, 0), p.z, { vx: S.vel.x * 0.12, vy: 5 + Math.random() * 7, vz: S.vel.z * 0.12, spread: 14, col: wet ? [0.8, 0.86, 0.9] : [0.5, 0.42, 0.33], a: 0.5, s0: 1.5, s1: 13, life: 3.2, grav: wet ? 5 : 0.4 });
       addStats({ incidents: 1 });
-      this.crashT = 3.2;
+      if (!wet) this.wreckage(r);
+      this.crashT = this.exploded ? 6 : 3.2;
       if (this.mission) this.finish(false, CRASH_TEXT[r], 3);
       else toast(CRASH_TEXT[r], 'bad');
     }
   }
 
+  /**
+   * A fast impact, or any impact with the ground or a building, makes the aircraft explode; a slow one (gear up, too
+   * hard a landing) leaves it smoking. A building that was hit comes down if the impact carried enough energy for its
+   * size; towers of more than twelve floors and monuments only burn.
+   */
+  private wreckage(reason: string) {
+    const S = this.sim, p = S.pose, v = this.preVel, sp = v.length(), G = this.earth.ground;
+    if (reason === 'building' || reason === 'terrain' || sp > 25) {
+      this.wreck.explode(p.x, p.y, p.z, v.x, v.y, v.z, this.spec.length);
+      this.model.root.setEnabled(false);
+      this.exploded = true;
+      Object.assign(this.blast, p);
+    } else this.wreck.burn(p.x, G(p.x, p.z), p.z, 1.2, 0.45, 25);
+    const B = this.world.buildings;
+    // The nearest footprint within reach of the wing tips
+    let hit: BuildingRec | null = null, best = this.spec.span / 2 + 4;
+    B?.forNear(p.x, p.z, 80, (b) => {
+      const c = Math.cos(b.ang), n = Math.sin(b.ang), dx = p.x - b.x, dz = p.z - b.z, e = Math.max(Math.abs(dx * c + dz * n) - b.w / 2, Math.abs(dz * c - dx * n) - b.d / 2, 0);
+      if (e < best && p.y < G(b.x, b.z) + buildingHeight(b) + 5) { best = e; hit = b; }
+    });
+    const b = hit as BuildingRec | null;
+    if (!b) { if (reason === 'building' && p.y > G(p.x, p.z) + 4) this.wreck.burn(p.x, p.y, p.z, 2.5, 0.9, 50); return; }
+    const energy = 0.5 * S.mass * sp * sp, needed = 0.25e6 * ((b.w * b.d) / 50) * Math.pow(b.lv, 1.6);
+    if (b.lv > 12 || energy < needed) { this.wreck.burn(p.x, Math.max(p.y, G(p.x, p.z)), p.z, 2.5, 0.9, 50); return; }
+    const m = B!.destroy(b);
+    this.ph.drop(b);
+    if (m) this.wreck.collapse(m, b, v.x, v.z);
+  }
+
   /** Puts the aircraft back: on the departure runway, on final approach, or in the air where it was. */
   recover() {
     const S = this.sim, s = this.spec, L = this.land, D = this.dep, p = S.pose, near = L ? Math.hypot(p.x - L.x, p.z - L.z) : 1e9;
+    this.model.root.setEnabled(true);
+    this.exploded = false;
     this.auto.disengage();
     this.setWarp(1);
     if (D && this.end && (this.flown < 90 || !this.to) && Math.hypot(p.x - D.cx, p.z - D.cz) < 40000) {
@@ -640,6 +682,8 @@ export class AircraftSession extends Session {
     if (S.mach > 1 && !this.boom) { this.boom = true; this.rig.shake(0.35); audio.play('success'); } else if (S.mach < 0.94) this.boom = false;
 
     // --- effects
+    if (!S.crashed) this.preVel.set(S.vel.x, S.vel.y, S.vel.z);
+    this.wreck.update(dt);
     const vap = S.crashed ? 0 : this.jet ? smoothstep(3, 6.5, S.g) * 0.9 : smoothstep(1.25, 1.8, S.g) * 0.4 + (atmo.wetness > 0.5 && !S.onGround && S.agl < 900 && S.ias > 60 ? 0.35 : 0), high = smoothstep(7600, 9200, S.altitude) * 0.8 * (S.anyRunning && this.spec.power === 'jet' ? 1 : 0), tip = this.model.wingTip;
     this.trails.forEach((t, i) => { const q = high > vap && !this.jet ? 0.32 : 1; rot(this.qt, tip[0] * (i ? -1 : 1) * q, tip[1], tip[2] - (q < 1 ? 4 : 0), v); t.update(dt, p.x + v.x, p.y + v.y, p.z + v.z, far > 0 ? 0 : Math.max(vap, high)); });
     if (this.smoke) { rot(this.qt, 0, 0, -this.spec.length * 0.52, v); this.smoke.update(dt, p.x + v.x, p.y + v.y, p.z + v.z, this.smokeOn && !S.crashed && S.speed > 30 ? 1 : 0); }
@@ -775,8 +819,8 @@ export class AircraftSession extends Session {
     this.qt.set(p.qx, p.qy, p.qz, p.qw);
   }
   protected target(): CameraTarget {
-    const s = this.sim, m = this.model;
-    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+    const s = this.sim, m = this.model, still = this.exploded;
+    return { jet: this.jet, pose: still ? this.blast : s.pose, heading: s.heading, pitch: still ? 0 : s.pitchAng, roll: still ? 0 : s.rollAng, speed: still ? 0 : s.speed, vx: still ? 0 : s.vel.x, vy: still ? 0 : s.vel.y, vz: still ? 0 : s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
   }
   protected surroundings(): Surroundings {
     const p = this.sim.pose, W = this.world, air = W.airports.some((q) => q.contains(p.x, p.z)), city = !air && W.density > 0.2 ? clamp01(W.density * 0.8) * (W.buildings ? 1 : 0.3) : 0.1;
@@ -810,6 +854,7 @@ export class AircraftSession extends Session {
     this.life?.dispose();
     for (const t of this.trails) t.dispose();
     this.smoke?.dispose();
+    this.wreck.dispose();
     this.ribbon.dispose();
     this.beacon.dispose();
     this.model.dispose();

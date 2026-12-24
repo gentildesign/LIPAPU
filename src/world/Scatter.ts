@@ -122,7 +122,7 @@ export class Scatter {
       let nearB = false, nearR = false;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = this.occ[Math.min(N - 1, Math.max(0, oj + dj)) * N + Math.min(N - 1, Math.max(0, oi + di))]; nearB ||= v === 1; nearR ||= v === 2; }
       if (nearB && u < 0.4 && has('banana')) k = 'banana';
-      else if (nearR && u > 0.75 && has('flame')) k = 'flame';
+      else if (nearR && u > 0.86 && has('flame')) k = 'flame';
       L[k].add(x, y, z, t * 97, k === 'shade' ? s * 0.85 : k === 'banana' ? 0.75 + s * 0.35 : s, k === 'banana' ? 0.75 + s * 0.35 : s);
     }
     // Vendors along busy streets and dense stalls around markets; wooden power poles on side streets
