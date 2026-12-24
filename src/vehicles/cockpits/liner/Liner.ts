@@ -298,11 +298,11 @@ export abstract class Liner extends Deck {
    * Lever pivoting in a slot of a panel (power, condition, flap levers): `a0`..`a1` its travel, radians from the
    * panel's normal towards the panel's up direction (forwards on a pedestal); `grip(q, top)` builds the handle at the top of the shaft.
    */
-  protected slotLever(P: Panel, x: number, y: number, o: { id: string; label: string; stops: number; get(): number; set(v: number): void; text(v: number): string; len: number; a0: number; a1: number; grip: (q: Kit, top: V3) => void; r?: number; rate?: number; depth?: number }) {
+  protected slotLever(P: Panel, x: number, y: number, o: { id: string; label: string; stops: number; get(): number; set(v: number): void; text(v: number): string; len: number; a0: number; a1: number; grip: (q: Kit, top: V3) => void; r?: number; rate?: number; depth?: number; step?: (d: number) => void }) {
     const piv = P.at(x, y, o.depth ?? 0.03), ang = (v: number) => lerp(o.a0, o.a1, o.stops > 1 ? v / (o.stops - 1) : v);
     const node = this.part('Lv' + o.id, piv, (q) => { q.to('ckMetal').beam([0, -0.01, 0], [0, o.len, 0], 0.007, 0.011); o.grip(q, [0, o.len, 0]); });
     const dirAt = (v: number): V3 => { const a = ang(v); return norm(add(mul(P.n, Math.cos(a)), mul(P.v, Math.sin(a)))); };
-    return this.lever(node, { id: o.id, label: o.label, stops: o.stops, get: o.get, set: o.set, text: o.text, r: o.r ?? 0.035, rate: o.rate,
+    return this.lever(node, { id: o.id, label: o.label, stops: o.stops, get: o.get, set: o.set, text: o.text, r: o.r ?? 0.035, rate: o.rate, step: o.step,
       handle: (v) => add(piv, mul(dirAt(v), o.len)),
       pose: (nd, v) => { const d = dirAt(v); nd.rotation.set(Math.atan2(d[2], d[1]), 0, 0); } });
   }

@@ -47,6 +47,7 @@ export class Lokele72 extends Liner {
   private flapCmd = -1;
   private gearCmd = -1;
   private flapT = 0;
+  private gearT = 0;
 
   constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef) {
     super(b, D, home, def, PAL);
@@ -58,7 +59,7 @@ export class Lokele72 extends Liner {
       { id: 'copilot', label: 'Co-pilot seat', eye: [XS, EY, EZ], yaw: 0, pitch: 0.13, fov: 1 },
       { id: 'panel', label: 'Instrument panel', eye: [-0.1, 0.22, 9.5], yaw: 0, pitch: 0.12, fov: 0.92 },
       { id: 'pfd', label: 'Primary flight display', eye: [-0.47, 0.12, 9.73], yaw: 0, pitch: 0.06, fov: 0.42 },
-      { id: 'glare', label: 'Flight guidance panel', eye: [-0.12, 0.34, 9.72], yaw: 0, pitch: 0.22, fov: 0.55 },
+      { id: 'glare', label: 'Glareshield: flight guidance and EFIS panels', eye: [0, 0.4, 9.42], yaw: 0, pitch: 0.2, fov: 0.95 },
       { id: 'pedestal', label: 'Pedestal: power levers, MCDU, radios', eye: [-0.1, 0.34, 9.28], yaw: 0, pitch: 1.05, fov: 0.95 },
       { id: 'overhead', label: 'Overhead panel', eye: [-0.06, 0.42, 8.95], yaw: 0, pitch: -0.95, fov: 1.05 },
     );
@@ -159,7 +160,7 @@ export class Lokele72 extends Liner {
       const c = mul(P.n, 0.05);
       q.to('ckWhite').drum(add(c, mul(P.u, -0.012)), add(c, mul(P.u, 0.012)), [[0, 0.01], [0.15, 0.014], [0.85, 0.014], [1, 0.01], [1, 0]], 16);
     });
-    this.lever(node, { id: 'gear', label: T('Landing gear lever'), stops: 2, get: () => (this.gearCmd < 0 ? Math.round(this.tel?.gear ?? 1) : this.gearCmd), set: (v) => { this.gearCmd = v; this.bus?.gear(v === 1); }, text: (v) => (v ? T('down') : T('up')), handle: (v) => add(pos(v), mul(P.n, 0.05)), pose: (nd, v) => { const p = pos(v); nd.position.set(p[0], p[1], p[2]); }, r: 0.03, rate: 8 });
+    this.lever(node, { id: 'gear', label: T('Landing gear lever'), stops: 2, get: () => (this.gearCmd < 0 ? Math.round(this.tel?.gear ?? 1) : this.gearCmd), set: (v) => { if (v === 0 && this.tel?.onGround) { this.bus?.gear(false); return; } this.gearCmd = v; this.gearT = 0; this.bus?.gear(v === 1); }, text: (v) => (v ? T('down') : T('up')), handle: (v) => add(pos(v), mul(P.n, 0.05)), pose: (nd, v) => { const p = pos(v); nd.position.set(p[0], p[1], p[2]); }, r: 0.03, rate: 8 });
     // Three green, red while in transit
     const g = () => this.tel?.gear ?? 1;
     ['LH', 'NOSE', 'RH'].forEach((s, i) => this.annLight(P, x - 0.045, y + 0.03 - i * 0.02, 0.026, 0.015, [s, 'DOWN'], GREEN, () => g() > 0.98));
@@ -437,7 +438,7 @@ export class Lokele72 extends Liner {
       q.to('ckBlack').box(top[0], top[1] + 0.012, top[2] - 0.004, 0.04, 0.012, 0.036);
       q.to('ckGrey').box(top[0], top[1] - 0.006, top[2] - 0.018, 0.02, 0.012, 0.006);
     };
-    for (const i of [0, 1]) this.slotLever(Q, i ? -0.035 : -0.075, py, { id: 'pl' + (i + 1), label: T('Power lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.plPos(), set: (v) => this.plSet(v), text: (v) => this.plText(v), len: 0.17, a0: -0.55, a1: 0.5, depth: 0.06, grip: plGrip, r: 0.03, rate: 10 });
+    for (const i of [0, 1]) this.slotLever(Q, i ? -0.035 : -0.075, py, { id: 'pl' + (i + 1), label: T('Power lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.plPos(), set: (v) => this.plSet(v), step: (d) => this.plStep(d), text: (v) => this.plText(v), len: 0.17, a0: -0.55, a1: 0.5, depth: 0.06, grip: plGrip, r: 0.03, rate: 10 });
     // Condition levers
     for (const i of [0, 1]) slot(i ? 0.065 : 0.03, py - 0.03, py + 0.03);
     txt(0.048, 0.17, 'CL', 0.0028);
@@ -492,6 +493,14 @@ export class Lokele72 extends Liner {
     }
     if (this.rev) { this.rev = false; bus.speedBrake(false); }
     bus.throttle(clamp01((v - PL_FI) / (1 - PL_FI)));
+  }
+  /** Click or wheel: power in 5 % steps; below idle on the ground, the reverse. */
+  private plStep(d: number) {
+    const t = this.tel, bus = this.bus;
+    if (!t || !bus) return;
+    if (this.rev) { if (d > 0) this.plSet(PL_GI); return; }
+    if (d < 0 && t.throttle < 0.01) { if (t.onGround) this.plSet(PL_REV * 0.5); else bus.say('Flight idle gate: reverse only on the ground', true); return; }
+    this.plSet(PL_FI + clamp01(t.throttle + d * 0.05) * (1 - PL_FI));
   }
   private plText(v: number) {
     if (v < PL_REV) return 'REVERSE';
@@ -585,9 +594,9 @@ export class Lokele72 extends Liner {
     this.light.ann = dc ? (this.S('ann') === 0 ? 0.5 : 1) : 0.12;
     // The levers follow the simulation again once it has caught up (or after a refused command)
     if (this.flapCmd >= 0 && (this.flapDetent() === this.flapCmd || (this.flapT += dt) > 25)) { this.flapCmd = -1; this.flapT = 0; }
-    if (this.gearCmd >= 0 && Math.abs(t.gear - this.gearCmd) < 0.01) this.gearCmd = -1;
+    if (this.gearCmd >= 0 && (Math.abs(t.gear - this.gearCmd) < 0.01 || (this.gearT += dt) > 20)) this.gearCmd = -1;
     if (!t.ap.on && !this.fdMan) { this.fdLat = 'ROL'; this.fdVert = 'PIT'; }
-    if (this.rev && (!t.onGround || t.speed < 3)) { this.rev = false; this.bus?.speedBrake(false); }
+    if (this.rev && !t.onGround) { this.rev = false; this.bus?.speedBrake(false); }
     this.common(dt, t);
     void lerp;
   }

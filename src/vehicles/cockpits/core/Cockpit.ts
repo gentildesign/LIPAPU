@@ -728,7 +728,8 @@ export abstract class Cockpit implements CockpitApi {
       case 'pad': { const k = this.padKey(c, x, y); if (k) { k.press(); this.bus?.sound('click'); } return; }
       case 'knob': c.set(clamp01(v + d * 0.12)); this.bus?.sound('tick'); return;
       case 'encoder': if (c.press) { c.press(d); this.bus?.sound('click'); } else this.turnBy(c, d); return;
-      case 'rotary': case 'wheel': this.turnBy(c, d); return;
+      case 'rotary': if (c.stops === 2 && !c.step) { c.set(v ? 0 : 1); this.bus?.sound('switch'); } else this.turnBy(c, d); return;
+      case 'wheel': this.turnBy(c, d); return;
       case 'lever': if (c.stops === 2) { c.set(v ? 0 : 1); this.bus?.sound('switch'); } else this.turnBy(c, d); return;
       case 'key': { const n = clamp(v + d, 0, c.momentary ? (c.spring ?? c.stops - 1) : c.stops - 1); if (n !== v) { c.set(n); this.bus?.sound('switch'); } return; }
       default:
