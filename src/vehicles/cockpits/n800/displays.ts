@@ -111,3 +111,37 @@ export function drawVhf(c: C2, W: number, H: number, act: number, sby: number, d
   tx(c, act.toFixed(dec), W * 0.27, H / 2, H * 0.6, '#ffb03a', 'center', 700);
   tx(c, sby.toFixed(dec), W * 0.75, H / 2, H * 0.6, '#ffb03a', 'center', 700);
 }
+
+/** Round analog gauge: one or two needles over a scale (duct pressure, brake pressure, APU temperature). */
+export function drawGauge(c: C2, W: number, H: number, label: string, max: number, marks: number[], needles: { v: number; tag?: string }[], red?: number) {
+  const x = W / 2, y = H * 0.54, R = Math.min(W, H) * 0.42, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, A = (v: number) => a0 + clamp01(v / max) * (a1 - a0);
+  c.fillStyle = '#0c0d0e'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#151719'; c.beginPath(); c.arc(x, y, R * 1.1, 0, 7); c.fill();
+  c.strokeStyle = '#eee'; c.lineWidth = Math.max(2, R * 0.03);
+  for (const m of marks) { const a = A(m); c.beginPath(); c.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); c.lineTo(x + Math.cos(a) * R * 0.82, y + Math.sin(a) * R * 0.82); c.stroke(); tx(c, String(m), x + Math.cos(a) * R * 0.62, y + Math.sin(a) * R * 0.62, R * 0.2, '#eee', 'center', 700); }
+  if (red !== undefined) { c.strokeStyle = EC.RED; c.lineWidth = R * 0.08; c.beginPath(); c.arc(x, y, R * 0.94, A(red), A(max)); c.stroke(); }
+  tx(c, label, x, y + R * 0.5, R * 0.17, '#eee', 'center', 700);
+  for (const n of needles) {
+    const a = A(n.v);
+    c.strokeStyle = '#f4f4f4'; c.lineWidth = R * 0.07; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * R * 0.86, y + Math.sin(a) * R * 0.86); c.stroke();
+    if (n.tag) tx(c, n.tag, x + Math.cos(a) * R * 0.5, y + Math.sin(a) * R * 0.5 - R * 0.12, R * 0.16, '#111', 'center', 800);
+  }
+  c.fillStyle = '#444'; c.beginPath(); c.arc(x, y, R * 0.1, 0, 7); c.fill();
+}
+
+/** Digital window of the mode control panel. */
+export function drawWindow(c: C2, W: number, H: number, s: string) {
+  c.fillStyle = '#0b0c0b'; c.fillRect(0, 0, W, H);
+  tx(c, s, W / 2, H * 0.56, H * 0.78, '#f2eee2', 'center', 600);
+}
+
+/** Electrical meters of the overhead panel: DC volts and amps, AC volts and frequency. */
+export function drawElecMeter(c: C2, W: number, H: number, dcV: number, ac: boolean) {
+  c.fillStyle = '#050605'; c.fillRect(0, 0, W, H);
+  const col = '#ffb03a', f = H * 0.36;
+  tx(c, `DC ${dcV.toFixed(0)} V`, W * 0.27, H * 0.32, f, col, 'center', 700);
+  tx(c, ac ? '115 V' : '0 V', W * 0.75, H * 0.32, f, col, 'center', 700);
+  tx(c, dcV > 25 ? '+18 A' : dcV > 1 ? '-24 A' : '0 A', W * 0.27, H * 0.74, f, col, 'center', 700);
+  tx(c, ac ? '400 HZ' : '0 HZ', W * 0.75, H * 0.74, f, col, 'center', 700);
+}
