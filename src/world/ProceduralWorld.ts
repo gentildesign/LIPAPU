@@ -172,7 +172,7 @@ export class ProceduralWorld implements World {
     if (!this.high) this.roadField.update(x, z, budget * 0.5);
     this.buildings.update(x, z, budget);
     if (agl < 1500) for (let k = 0; k < 2; k++) this.scatter.fillEmpty(x, z, (ci, cj) => !this.lots.has((Math.floor(cj / 4) + NT / 2) * NT + Math.floor(ci / 4) + NT / 2) && Math.abs(ci) < 62 && Math.abs(cj) < 62);
-    this.scatter.update(x, z);
+    this.scatter.update(x, z, agl);
   }
   settled() {
     return (this.high || this.roadField.ready) && this.buildings.loadedOnce;

@@ -29,6 +29,38 @@ float sn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(
 vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
 `;
 
+/**
+ * Wind in plants. The whole plant leans downwind and sways at its own pace, branches bob, leaf cards flutter, fronds and
+ * big leaves flap from the tip, grass ripples. Gust fronts sweep downwind across the land, so neighbours move together.
+ * kind: 0 bark, 1 leaf cards, 2 fronds and big leaves (tip 0 at the base, 1 at the tip), 3 grass. lp in metres.
+ */
+const SWAY = `
+float swH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 sway(vec3 lp, vec3 o, float kind, float tip){
+  float t = fW.x; vec2 w = fW.yz; float ws = length(w);
+  vec2 d = ws > 0.05 ? w / ws : vec2(0.8, 0.6), q = vec2(-d.y, d.x), p = o.xz + lp.xz;
+  float ph = swH(floor(o.xz * 3.0)) * 6.283, fr = 0.85 + 0.4 * swH(floor(o.zx * 3.0) + 7.0), hy = max(lp.y, 0.);
+  float g = 0.55 + 0.45 * sin(dot(p, d) * 0.04 - t * (0.5 + ws * 0.09)) * (0.7 + 0.3 * sin(dot(p, q) * 0.019 + t * 0.13));
+  vec3 off = vec3(0.);
+  if (kind > 2.5) {
+    float r = 0.5 + 0.5 * sin(dot(p, d) * 0.55 - t * (1.6 + ws * 0.3) + sin(dot(p, q) * 0.3) * 1.5);
+    off.xz = (d * (0.05 + 0.03 * ws) * (0.3 + r * g) + q * 0.04 * sin(t * 3.1 + ph + lp.x * 2.0)) * hy * hy * 2.0;
+    off.y = -dot(off.xz, off.xz) * 0.5 / max(hy, 0.05);
+    return off;
+  }
+  float b = hy * hy * 0.01, S = (0.06 + 0.02 * ws) * g, A = min(0.0035 * ws * ws, 0.8) * g;
+  off.xz = d * b * (A + S * sin(t * fr * 1.6 + ph)) + q * b * S * 0.5 * sin(t * fr * 1.2 + ph * 1.7);
+  float r = length(lp.xz);
+  off.y = sin(t * 2.2 * fr + ph + r * 0.7 + lp.y * 0.3) * r * 0.012 * (0.4 + ws * 0.09) * g;
+  if (kind > 0.5) { float fl = sin(t * (7.0 + ws * 0.5) + dot(lp, vec3(3.1, 2.3, 4.1)) + ph) * (0.02 + ws * 0.006) * g; off += vec3(fl, fl * 1.4, -fl * 0.8) * smoothstep(0.8, 2.5, hy); }
+  if (kind > 1.5) { float k = tip * tip; off.xz += d * k * (0.2 + 0.05 * ws) * g * (0.65 + 0.35 * sin(t * (2.4 + ws * 0.15) + ph + tip * 2.0)); off.y += k * (0.1 + 0.03 * ws) * sin(t * (3.2 + ws * 0.25) + ph * 1.3 + tip * 2.6) * g; }
+  off.y -= dot(off.xz, off.xz) * 0.5 / max(hy, 1.);
+  return off;
+}`;
+const swayAt = (kind: number, tip: string) => `{ vec3 sS = vec3(length(finalWorld[0].xyz), length(finalWorld[1].xyz), length(finalWorld[2].xyz)); worldPos.xyz += sway(positionUpdated * sS, finalWorld[3].xyz, ${kind.toFixed(1)}, ${tip}); vPositionW = worldPos.xyz; }`;
+/** Wind near the ground: two thirds of the wind aloft. */
+const bindWind = (set: (n: string, x: number, y: number, z: number, w: number) => void) => set('fW', performance.now() / 1000, atmo.wind.x * 0.68, atmo.wind.z * 0.68, 0);
+
 /** Per-scene library of shared materials and textures. Everything is disposed with the scene. */
 export class Materials {
   private tex = new Map<string, Texture>();
@@ -110,9 +142,9 @@ export class Materials {
       new SurfacePlugin(m, {
         name: 'terrain',
         samplers: { dGrass: () => grass, dSoil: () => soil, dRock: () => rock },
-        uniforms: ['tP'],
+        uniforms: ['tP', 'fW'],
         functions: NOISE,
-        bind: (set) => set('tP', atmo.wetness, kind === 'city' ? 1 : 0, atmo.time === 'night' ? 1 : 0, kind === 'city' && !key.includes('@paris') ? 1 : 0),
+        bind: (set) => { set('tP', atmo.wetness, kind === 'city' ? 1 : 0, atmo.time === 'night' ? 1 : 0, kind === 'city' && !key.includes('@paris') ? 1 : 0); bindWind(set); },
         surface: `{
           float dist = length(vPositionW - vEyePosition.xyz);
           vec2 w = vPositionW.xz;
@@ -131,6 +163,10 @@ export class Materials {
           vec3 rf = toLin(texture2D(dRock, vec2(w.x*0.8-w.y*0.6, vPositionW.y*1.7+w.x*0.21)*0.0023).rgb)*(0.72+0.56*sn2(w*0.0046));
           rc = mix(rc, rf, smoothstep(250.0, 1700.0, dist))*1.15; // larger strata far away, so that no tiling shows
           surfaceAlbedo = mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))), surfaceAlbedo, mix(1.0,0.82,green)); surfaceAlbedo *= d;
+          // Gusts running over grass: bent blades show their paler side in bands that travel downwind
+          { float ws = length(fW.yz); vec2 dd = ws > 0.05 ? fW.yz/ws : vec2(0.8,0.6);
+            float band = 0.5+0.5*sin(dot(w, dd)*0.075 - fW.x*(0.9+ws*0.16) + sn2(w*0.013)*5.0), gust = sn2(w*0.0045 - dd*fW.x*(0.02+ws*0.004));
+            surfaceAlbedo *= 1.0 + green*k2*(band*gust - 0.3)*0.16*clamp(ws/5.0, 0.25, 1.2); }
           // Bare town ground is never one colour: red laterite shows through the sand, and grass takes the corners nobody walks on
           float bare = (1.0-green)*tP.w; float m0 = sn2(w*0.0065+11.0), m1 = sn2(w*0.031+3.0), m2 = mix(0.5, sn2(w*0.17), k2);
           surfaceAlbedo = mix(surfaceAlbedo, surfaceAlbedo*vec3(1.06,0.80,0.58), bare*smoothstep(0.34,0.78,m0*0.55+m1*0.3+m2*0.15)*0.8);
@@ -319,7 +355,11 @@ export class Materials {
   }
 
   /** Tree crowns: alpha-tested cards lit as a soft volume, swaying with the wind. */
-  foliage(key: string, tex: Texture | DynamicTexture, tint: string): PBRMaterial {
+  /**
+   * Leaves, fronds and grass on alpha-tested cards. Each plant gets its own shade of green from its position, and leaves
+   * light up when the sun shines through them.
+   */
+  foliage(key: string, tex: Texture | DynamicTexture, tint: string, kind: 1 | 2 | 3 = 1): PBRMaterial {
     const m = this.pbr(key, '#ffffff', 0.92, 0, (mm) => {
       mm.albedoTexture = tex;
       mm.albedoColor = hex(tint);
@@ -331,14 +371,33 @@ export class Materials {
     });
     if (!m.metadata) {
       m.metadata = true;
-      let t = 0;
       new SurfacePlugin(m, {
         name: 'foliage',
-        uniforms: ['fP'],
-        bind: (set) => { t = performance.now() / 1000; set('fP', t, atmo.wind.x * 0.004, atmo.wind.z * 0.004, 0); },
-        vertexWorld: 'float fh = max(positionUpdated.y-1.5,0.); worldPos.xz += fP.yz*fh*(1.+0.6*sin(fP.x*1.7+worldPos.x*0.21+worldPos.z*0.17)) + vec2(sin(fP.x*2.9+worldPos.x*1.7),cos(fP.x*2.3+worldPos.z*1.9))*0.012*fh*length(fP.yz)*20.;',
-        surface: 'gRough=0.9; gMetal=0.; float up = 0.70+0.42*clamp(normalW.y*0.5+0.5,0.,1.); surfaceAlbedo = mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))), surfaceAlbedo, 0.72)*up*2.1*vec3(1.08,1.0,0.9);',
+        uniforms: ['fW', 'fS'],
+        varyings: ['vec3 vOrg'],
+        bind: (set) => { bindWind(set); set('fS', atmo.sunDir.x, atmo.sunDir.y, atmo.sunDir.z, (1 - atmo.night) * (1 - atmo.veil * 0.7)); },
+        vertexFunctions: SWAY,
+        vertexWorld: swayAt(kind, kind === 2 ? '1.0 - uvUpdated.y' : '0.0'),
+        vertex: 'vOrg = finalWorld[3].xyz;',
+        functions: 'float fH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
+        surface: `gRough=0.9; gMetal=0.; float up = 0.70+0.42*clamp(normalW.y*0.5+0.5,0.,1.);
+          float h1 = fH(floor(vOrg.xz*3.)+3.), h2 = fH(floor(vOrg.zx*3.)+9.);
+          vec3 tint = mix(vec3(1.08,1.0,0.78), vec3(0.86,1.0,1.08), h1) * (0.84 + 0.3*h2);
+          tint = mix(tint, vec3(1.3,1.02,0.5), step(0.94, h1) * ${kind === 3 ? '0.0' : '0.5'});
+          surfaceAlbedo = mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))), surfaceAlbedo, 0.72)*up*2.1*vec3(1.08,1.0,0.9)*tint;
+          float bl = pow(max(dot(normalize(vPositionW - vEyePosition.xyz), fS.xyz), 0.), 6.) * fS.w;
+          gEmis = surfaceAlbedo * vec3(0.9, 1.15, 0.4) * bl * 0.35;${kind === 3 ? ' surfaceAlbedo *= mix(0.45, 1.0, smoothstep(0.0, 0.7, vMainUV1.y));' : ''}`,
       });
+    }
+    return m;
+  }
+
+  /** Trunks, branches and stems that bend with the leaves they carry. */
+  bark(key: string, color: string, tex: string | null): PBRMaterial {
+    const m = this.pbr(key, color, 0.95, 0, (mm) => { if (tex) mm.albedoTexture = this.texture(tex); });
+    if (!m.metadata) {
+      m.metadata = true;
+      new SurfacePlugin(m, { name: 'bark', uniforms: ['fW'], bind: bindWind, vertexFunctions: SWAY, vertexWorld: swayAt(0, '0.0') });
     }
     return m;
   }

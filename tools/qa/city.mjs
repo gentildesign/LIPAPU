@@ -11,6 +11,7 @@ export const VIEWS = {
   hautes: [['@-4.3080,15.2960', 190, 160, 60, 10], ['@-4.3330,15.3150', 170, 200, 70, 3], ['@-4.3480,15.3000', 170, 30, 70, 3], ['@-4.3260,15.3420', 260, 120, 90, 5], ['@-4.3230,15.2450', 220, 200, 80, 5], ['@-4.4150,15.3900', 170, 160, 70, 3]],
   fleuve: [['@-4.3030,15.3000', 1700, 20, 210, 40], ['@-4.3105,15.2930', 320, 250, 60, 25], ['@-4.3000,15.3200', 520, 340, 130, 10], ['echangeur', 900, 200, 230, 90], ['@-4.3700,15.3440', 600, 310, 150, 10], ['@-4.3075,15.2990', 150, 110, 14, 12]],
   pistes: [['@-4.3265,15.3275', 1500, 195, 420, 0], ['@-4.3245,15.3240', 420, 170, 80, 5], ['@-4.3857,15.4446', 2600, 330, 700, 0], ['@-4.3900,15.4470', 520, 330, 90, 8], ['@-4.3265,15.3275', 420, 80, 70, 5], ['@-4.3870,15.4410', 380, 20, 60, 8]],
+  arbres: [['@-4.3290,15.3080', 28, 200, 4, 5], ['@-4.3880,15.3400', 40, 150, 12, 3], ['@-4.3445,15.3045', 120, 160, 45, 3]],
   paris: [['eiffel', 900, 150, 260, 130], ['triomphe', 420, 115, 150, 20], ['louvre', 600, 200, 190, 10], ['arche', 700, 285, 210, 70], ['notredame', 420, 160, 130, 25], ['sacrecoeur', 520, 175, 170, 40]],
   addis: [['cbe', 900, 200, 240, 100], ['au', 520, 210, 170, 40], ['adwa', 700, 150, 220, 10], ['cbe', 4200, 170, 700, 60]],
   kigali: [['kcc', 520, 160, 150, 20], ['kct', 620, 200, 230, 40], ['arena', 700, 120, 210, 10], ['kct', 3600, 120, 620, 60]],
@@ -26,7 +27,7 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const [name, list, time = 'afternoon', weather = 'clear'] = process.argv.slice(2), ids = list.split(','), W = +(process.env.W ?? 800), H = Math.round(W * 0.5625), cells = [], bad = [];
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (id) => {
-    const c = ['brazza', 'gombe', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const c = ['brazza', 'gombe', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[id] = [];
     try {
       await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });

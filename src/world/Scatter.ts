@@ -5,18 +5,21 @@ import type { Materials } from '@/engine/Materials';
 import { atmo } from '@/weather/atmosphere';
 import { hash2, noise2 } from '@/core/math';
 import { InstancePool, MatrixList } from './InstancePool';
-import { buildFlora } from './Flora';
+import { buildFlora, buildGrass, TREE_MIX, type Climate, type TreeName } from './Flora';
 import type { BuildingRec } from './Buildings';
 import type { RoadNetwork } from './RoadNetwork';
 import type { RoadChunk } from './RoadField';
 
 const CELL = 256, G = 4, N = CELL / G;
 
-export type PropKind = 'mango' | 'shade' | 'palm' | 'bush' | 'lamp' | 'stall' | 'umbrella' | 'pole';
+export type PropKind = TreeName | 'lamp' | 'stall' | 'umbrella' | 'pole';
+const TREES: TreeName[] = ['mango', 'shade', 'palm', 'bush', 'flame', 'banana', 'oilpalm'];
 
 /** Trees, street furniture and market stalls, kept off roads and buildings by a small occupancy raster per cell. */
 export class Scatter {
   readonly pools: Record<PropKind, InstancePool>;
+  /** Grass tufts in 64 m sub-cells, so that only those around the camera are drawn. */
+  readonly grass: InstancePool;
   private done = new Map<number, true>();
   private occ = new Uint8Array(N * N);
   /** Trees per hectare at a point, 0..1 multiplier. */
@@ -24,9 +27,9 @@ export class Scatter {
   avoid: ((x: number, z: number) => boolean) | null = null;
   markets: { x: number; z: number; r: number }[] = [];
 
-  constructor(scene: Scene, mats: Materials, private radius: number, private roads: RoadNetwork | null, private height: (x: number, z: number) => number, private climate: 'tropical' | 'highland' | 'temperate' = 'tropical') {
+  constructor(scene: Scene, mats: Materials, private radius: number, private roads: RoadNetwork | null, private height: (x: number, z: number) => number, private climate: Climate = 'tropical') {
     const F = buildFlora(scene, mats, climate), treeDistance = radius, near = Math.min(260, treeDistance * 0.4);
-    const pool = (k: 'mango' | 'shade' | 'palm' | 'bush', r = treeDistance) => new InstancePool(F[k].near, F[k].far, near, r);
+    const pool = (k: TreeName, r = treeDistance) => new InstancePool(F[k]?.near ?? [], F[k]?.far ?? [], near, r);
     const kit = (name: string, fn: (k: Kit) => void): Mesh[] => { const k = new Kit(); fn(k); return k.build(name, scene, (m) => this.mat(mats, m)); };
     const lampG = (seg: number) => (k: Kit) => {
       const m = k.to('steel');
@@ -35,8 +38,9 @@ export class Scatter {
       m.box(0, 8.38, 2.1, 0.26, 0.12, 0.75);
       k.to('lamp').box(0, 8.33, 2.1, 0.2, 0.06, 0.6);
     };
+    this.grass = new InstancePool([buildGrass(scene, mats)], [], 140, 140);
     this.pools = {
-      mango: pool('mango'), shade: pool('shade'), palm: pool('palm'), bush: pool('bush', near * 1.4),
+      mango: pool('mango'), shade: pool('shade'), palm: pool('palm'), bush: pool('bush', near * 1.4), flame: pool('flame'), banana: pool('banana', near * 2), oilpalm: pool('oilpalm'),
       lamp: new InstancePool(kit('lampN', lampG(8)), kit('lampF', lampG(4)), 160, Math.min(1400, treeDistance * 1.3)),
       stall: new InstancePool(kit('stall', (k) => {
         const w = k.to('wood'), c = k.to('tarp');
@@ -82,7 +86,7 @@ export class Scatter {
   cell(ci: number, cj: number, buildings: BuildingRec[] | null) {
     const key = (ci + 2048) * 8192 + cj + 2048;
     if (!buildings) {
-      if (this.done.delete(key)) for (const k of ['mango', 'shade', 'palm', 'bush', 'stall', 'umbrella', 'pole'] as const) this.pools[k].remove(key);
+      if (this.done.delete(key)) { for (const k of [...TREES, 'stall', 'umbrella', 'pole'] as const) this.pools[k].remove(key); for (let q = 0; q < 16; q++) this.grass.remove(key * 16 + q); }
       return;
     }
     if (this.done.has(key)) return;
@@ -98,7 +102,9 @@ export class Scatter {
       const ca = Math.cos(b.ang), sa = Math.sin(b.ang), nu = Math.ceil(b.w / 4), nv = Math.ceil(b.d / 4);
       for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - 0.5) * b.w, v = (j / nv - 0.5) * b.d; this.stamp(x0, z0, b.x + u * ca - v * sa, b.z + u * sa + v * ca, 1.6, 1); }
     }
-    const L: Record<string, MatrixList> = { mango: new MatrixList(), shade: new MatrixList(), palm: new MatrixList(), bush: new MatrixList(), stall: new MatrixList(), umbrella: new MatrixList(), pole: new MatrixList() };
+    const L: Record<string, MatrixList> = { stall: new MatrixList(), umbrella: new MatrixList(), pole: new MatrixList() };
+    for (const k of TREES) L[k] = new MatrixList();
+    const mix = TREE_MIX[this.climate], has = (k: TreeName) => mix.some(([n]) => n === k);
     const S = 9, M = Math.floor(CELL / S);
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
       const gi = ci * M + i, gj = cj * M + j, h = hash2(gi, gj, 1), x = x0 + (i + 0.15 + hash2(gi, gj, 2) * 0.7) * S, z = z0 + (j + 0.15 + hash2(gi, gj, 3) * 0.7) * S;
@@ -109,9 +115,15 @@ export class Scatter {
       if (this.avoid?.(x, z)) continue;
       const y = this.height(x, z);
       if (y < 0.8) continue;
-      const t = hash2(gi, gj, 4), s = 0.62 + hash2(gi, gj, 5) * 0.62;
-      const k = this.climate === 'tropical' ? (t < 0.5 ? 'mango' : t < 0.76 ? 'shade' : t < 0.94 ? 'palm' : 'bush') : t < 0.46 ? 'mango' : t < 0.72 ? 'shade' : t < 0.93 ? 'palm' : 'bush';
-      L[k].add(x, y, z, t * 97, k === 'shade' ? s * 0.85 : s, s);
+      const t = hash2(gi, gj, 4), s = 0.62 + hash2(gi, gj, 5) * 0.62, u = hash2(gi, gj, 7);
+      let k: TreeName = 'bush', acc = 0;
+      for (const [n, p] of mix) { acc += p; if (t < acc) { k = n; break; } }
+      // Bananas grow in the yards beside houses, flame trees line the streets
+      let nearB = false, nearR = false;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = this.occ[Math.min(N - 1, Math.max(0, oj + dj)) * N + Math.min(N - 1, Math.max(0, oi + di))]; nearB ||= v === 1; nearR ||= v === 2; }
+      if (nearB && u < 0.4 && has('banana')) k = 'banana';
+      else if (nearR && u > 0.75 && has('flame')) k = 'flame';
+      L[k].add(x, y, z, t * 97, k === 'shade' ? s * 0.85 : k === 'banana' ? 0.75 + s * 0.35 : s, k === 'banana' ? 0.75 + s * 0.35 : s);
     }
     // Vendors along busy streets and dense stalls around markets; wooden power poles on side streets
     if (this.climate !== 'temperate') this.roads?.forSegments(cx, cz, CELL / 2, (r, k) => {
@@ -130,6 +142,30 @@ export class Scatter {
       }
     });
     for (const k in L) this.pools[k as PropKind].set(key, cx, cz, L[k].done());
+    if (this.climate !== 'temperate') this.grassCell(key, x0, z0);
+  }
+
+  /** Grass in patches on open ground: yards, verges, wasteland, airfield margins. Never on roads or under buildings. */
+  private grassCell(key: number, x0: number, z0: number) {
+    const Q = 64, S = 2.2, M = Math.floor(Q / S);
+    for (let q = 0; q < 16; q++) {
+      const qx = x0 + (q % 4) * Q, qz = z0 + Math.floor(q / 4) * Q, L = new MatrixList(), den = this.density(qx + Q / 2, qz + Q / 2) * 0.25;
+      // The avoidance test is costly: run it per tuft only where a coarse look finds something to avoid
+      let check = false;
+      for (let v = 0; v <= 4 && !check; v++) for (let u = 0; u <= 4 && !check; u++) check = !!this.avoid?.(qx + u * 16, qz + v * 16);
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+        const gi = Math.round(qx / S) + i, gj = Math.round(qz / S) + j, x = qx + (i + hash2(gi, gj, 21)) * S, z = qz + (j + hash2(gi, gj, 22)) * S;
+        const oi = Math.min(N - 1, Math.floor((x - x0) / G)), oj = Math.min(N - 1, Math.floor((z - z0) / G));
+        if (this.occ[oj * N + oi]) continue;
+        const p = noise2(x * 0.045, z * 0.045, 23) * 1.5 - 0.45 + den;
+        if (hash2(gi, gj, 24) > p || (check && this.avoid?.(x, z))) continue;
+        const y = this.height(x, z);
+        if (y < 0.8) continue;
+        const s = 0.55 + hash2(gi, gj, 25) * 0.5;
+        L.add(x, y - 0.05, z, hash2(gi, gj, 26) * 6.28, s, s * (0.7 + hash2(gi, gj, 27) * 0.7));
+      }
+      this.grass.set(key * 16 + q, qx + Q / 2, qz + Q / 2, L.done());
+    }
   }
 
   private empties = new Map<number, [number, number]>();
@@ -145,10 +181,14 @@ export class Scatter {
     for (const [key, [i, j]] of this.empties) if (Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - z) > R + CELL * 2) { this.empties.delete(key); this.cell(i, j, null); }
   }
 
-  update(x: number, z: number) {
+  /** agl: camera height above the ground; grass is not drawn from higher than 160 m. */
+  update(x: number, z: number, agl = 0) {
     for (const k in this.pools) this.pools[k as PropKind].update(x, z);
+    this.grass.show(agl < 160);
+    this.grass.update(x, z);
   }
   dispose() {
     for (const k in this.pools) this.pools[k as PropKind].dispose();
+    this.grass.dispose();
   }
 }

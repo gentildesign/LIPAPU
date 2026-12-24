@@ -39,8 +39,17 @@ export class InstancePool {
     if (this.cells.delete(key)) this.dirty = true;
   }
 
+  private hidden = false;
+  /** Hides everything without forgetting the cells, e.g. grass seen from too high to matter. */
+  show(on: boolean) {
+    if (on === !this.hidden) return;
+    this.hidden = !on;
+    if (on) this.dirty = true;
+    else for (const m of [...this.near, ...this.far]) m.isVisible = false;
+  }
+
   update(x: number, z: number) {
-    if (!this.dirty && Math.hypot(x - this.lx, z - this.lz) < 40) return;
+    if (this.hidden || (!this.dirty && Math.hypot(x - this.lx, z - this.lz) < 40)) return;
     this.dirty = false;
     this.lx = x;
     this.lz = z;

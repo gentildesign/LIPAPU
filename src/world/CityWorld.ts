@@ -379,7 +379,7 @@ export class CityWorld implements World {
     this.buildings.update(x, z, budget);
     const off = this.id === 'kinshasa' ? 16 : 32;
     if (agl < 900 && !out) this.scatter.fillEmpty(x, z, (ci, cj) => !(`${Math.floor(ci / 4) + off}_${Math.floor(cj / 4) + off}` in this.meta.tiles) && Math.abs(ci) < 126 && Math.abs(cj) < 126);
-    this.scatter.update(x, z);
+    this.scatter.update(x, z, agl);
   }
   settled() {
     return (this.high || this.roadField.ready) && this.buildings.loadedOnce;

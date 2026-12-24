@@ -18,7 +18,7 @@ import { PostStack } from './PostStack';
 const casters = new WeakSet<AbstractMesh>();
 /** Marks meshes that should cast sun shadows. */
 export const castShadow = (...m: AbstractMesh[]) => m.forEach((x) => casters.add(x));
-const CAST = /^(cell_|mango_|shade_|palm_|stall_|umb_|lampN_|lm_|echangeur_|airport_|deck_|kerb_)/;
+const CAST = /^(cell_|mango_|shade_|palm_|flame_|jacaranda_|banana_|oilpalm_|tall_|acacia_|stall_|umb_|lampN_|lm_|echangeur_|airport_|deck_|kerb_)/;
 
 /** One rendered scene: camera, sun, sky, shadows, post-processing and adaptive resolution. */
 export class Stage {
