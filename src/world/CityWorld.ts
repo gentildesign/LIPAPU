@@ -25,6 +25,7 @@ import { buildEchangeur, PARK_A, PARK_B, parkTrees } from './landmarks/echangeur
 import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
+import { boulevard } from './landmarks/boulevard';
 import { MatrixList } from './InstancePool';
 import type { Patch } from './Backdrop';
 import type { MapImage, Solid, World, WorldContext } from './World';
@@ -158,7 +159,7 @@ export class CityWorld implements World {
     this.scatter = new Scatter(scene, mats, q.treeDistance, roads, height, id === 'paris' ? 'temperate' : id === 'addis' || id === 'nairobi' ? 'highland' : 'tropical');
     this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : quarterOf(id, this.district(x, z)).green);
     // Footprints of the hand-made models, wings included
-    const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z; return Math.abs(dx * c - dz * n - ox) < w / 2 + m && Math.abs(dx * n + dz * c - oz) < d / 2 + m; });
+    const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0, rot = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n - ox, lz = dx * n + dz * c - oz, cr = Math.cos(rot), nr = Math.sin(rot); return Math.abs(lx * cr - lz * nr) < w / 2 + m && Math.abs(lx * nr + lz * cr) < d / 2 + m; });
     this.scatter.avoid = (x, z) => open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5));
     this.scatter.markets = marks.filter((l) => l.id === 'market').map((l) => ({ x: l.x, z: l.z, r: Math.max(l.w, l.d) / 2 }));
     this.roadField.onChunk = (k, c) => { this.scatter.roadChunk(k, c); this.onDeck?.(k, c?.deck ?? null); };
@@ -298,11 +299,28 @@ export class CityWorld implements World {
     }
     for (const s of this.sites) {
       const kit = new Kit(), gy = Math.max(s.over ? 0 : -1e9, this.height(s.x, s.z));
-      s.build(kit);
+      const sc = Math.cos(s.ang ?? 0), sn = Math.sin(s.ang ?? 0);
+      s.build(kit, (x, z) => this.height(s.x + x * sc + z * sn, s.z - x * sn + z * sc) - gy);
       put('lm_' + s.id, kit, s.x, gy, s.z, s.ang ?? 0);
-      for (const [w, d, h, ox = 0, oz = 0] of s.solids ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); this.solids.push({ x: s.x + ox * c + oz * n, y: gy, z: s.z - ox * n + oz * c, w, d, h, ang: -(s.ang ?? 0) }); }
+      for (const [w, d, h, ox = 0, oz = 0, rot = 0] of s.solids ?? []) this.solids.push({ x: s.x + ox * sc + oz * sn, y: gy, z: s.z - ox * sn + oz * sc, w, d, h, ang: -((s.ang ?? 0) + rot) });
+      if (s.trees) {
+        const T: Record<string, MatrixList> = {};
+        for (const [kind, tx, tz, k] of s.trees) { const x = s.x + tx * sc + tz * sn, z = s.z - tx * sn + tz * sc; (T[kind] ??= new MatrixList()).add(x, this.height(x, z), z, tx * 7, k); }
+        for (const n in T) this.scatter.pools[n as 'palm'].set(-2 - this.sites.indexOf(s), s.x, s.z, T[n].done());
+      }
       for (const [x, y, z] of s.beacons ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); G.add(s.x + x * c + z * n, gy + y, s.z - x * n + z * c, 1.4, 0.08, 0.04, 1.3, [0, 0, 0], -0.3); }
       for (const [x, y, z, r, g, b, k] of (atmo.night > 0.4 ? s.lamps?.() : null) ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); G.add(s.x + x * c + z * n, gy + y, s.z - x * n + z * c, r, g, b, k); }
+      await breathe();
+    }
+    if (this.id === 'kinshasa') {
+      // Median, double lamps and palms of the Boulevard du 30 Juin
+      const bd = boulevard(this.roads, (x, z) => this.height(x, z));
+      put('bd30', bd.kit, 0, 0, 0, 0);
+      if (atmo.night > 0.4) for (const [x, y, z] of bd.lamps) G.add(x, y, z, 1.3, 0.9, 0.55, 1.1);
+      const cells = new Map<string, { x: number; z: number; m: MatrixList }>();
+      for (const [x, z, k] of bd.palms) { const i = Math.floor(x / 256), j = Math.floor(z / 256), key = i + ',' + j; let c = cells.get(key); if (!c) cells.set(key, (c = { x: (i + 0.5) * 256, z: (j + 0.5) * 256, m: new MatrixList() })); c.m.add(x, this.height(x, z), z, x * 7, k); }
+      let i = 0;
+      for (const c of cells.values()) this.scatter.pools.palm.set(-100 - i++, c.x, c.z, c.m.done());
       await breathe();
     }
     const g = G.build('beacons', scene);

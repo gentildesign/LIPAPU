@@ -1,11 +1,14 @@
 import type { Geo, Kit, V3 } from '@/engine/Geo';
 import type { CityId } from '@/core/types';
+import { KINSHASA_SITES } from './kinshasa';
 
 /**
  * Landmarks modelled by hand, at their real coordinates and with their published heights. Shapes are simplified
  * interpretations, good enough to be recognised from the air and from a taxiway. Local axes: x along the façade,
  * z towards the front, y up; `ang` is the heading of the front.
  */
+export type Ground = (x: number, z: number) => number;
+
 export interface Site {
   id: string;
   name: string;
@@ -18,9 +21,12 @@ export interface Site {
   clear: number;
   /** Stands over water. */
   over?: boolean;
-  build: (k: Kit) => void;
-  /** Collision boxes: width, depth, height, x, z. */
-  solids?: [number, number, number, number?, number?][];
+  /** `ground` gives the height of the terrain at a local point, relative to the centre (for sites on a slope). */
+  build: (k: Kit, ground: Ground) => void;
+  /** Collision boxes: width, depth, height, x, z and an optional turn of the box itself. */
+  solids?: [number, number, number, number?, number?, number?][];
+  /** Trees planted with the model: kind, x, z, scale. */
+  trees?: ['shade' | 'mango' | 'palm' | 'bush', number, number, number][];
   /** Red obstruction lights. */
   beacons?: V3[];
   lamps?: () => [number, number, number, number, number, number, number][];
@@ -342,6 +348,7 @@ const cranes = (k: Kit) => { for (let i = 0; i < 5; i++) { const x = -120 + i * 
 const st = (h: number) => [[96, 72, h] as [number, number, number]];
 export const SITES: Partial<Record<CityId, Site[]>> = {
   kinshasa: [
+    ...KINSHASA_SITES,
     { id: 'sainteanne', name: 'Basilique Sainte-Anne', lat: -4.26846, lon: 15.28443, ang: 50 * D, flat: 46, clear: 44, build: sainteAnne, solids: [[34, 80, 26]] },
     { id: 'nabemba', name: 'Tour Nabemba', lat: -4.27216, lon: 15.28949, flat: 30, clear: 30, build: nabemba, solids: [[27, 27, 105]], beacons: [[0, 119, 0]] },
     { id: 'congres', name: 'Palais des Congrès de Brazzaville', lat: -4.2686, lon: 15.2581, ang: 142 * D, flat: 80, clear: 76, build: palaisCongres, solids: [[120, 96, 22]] },

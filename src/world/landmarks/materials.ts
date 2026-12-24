@@ -2,6 +2,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { hex, type Materials } from '@/engine/Materials';
 import { atmo } from '@/weather/atmosphere';
+import { kinMaterial } from './kinMaterials';
 
 export function landmarkMaterial(M: Materials, n: string): PBRMaterial {
   const tex = (key: string, color: string, t: string, rough: number, scale = 0.2) => M.pbr(key, color, rough, 0, (m) => { const x = M.texture(t).clone(); x.uScale = x.vScale = scale; m.albedoTexture = x; });
@@ -48,7 +49,7 @@ export function landmarkMaterial(M: Materials, n: string): PBRMaterial {
     case 'vert': return M.pbr('lVert', '#2f7a3d', 0.7);
     case 'lave': return M.pbr('lLave', '#2c2825', 0.95);
     case 'magma': return M.lamp('lMagma', '#ff4a10', () => 1.2 + atmo.night * 3);
-    default: return M.pbr('lDef', '#999999', 0.8);
+    default: return kinMaterial(M, n) ?? M.pbr('lDef', '#999999', 0.8);
   }
 }
 
