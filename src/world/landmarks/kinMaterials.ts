@@ -1,0 +1,201 @@
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { hex, type Materials } from '@/engine/Materials';
+import { atmo } from '@/weather/atmosphere';
+
+/**
+ * Surfaces of the Kinshasa landmarks taken from the KINSHASA 3D Blender add-on: façades with a grid of windows
+ * that light up at night, perforated metal, the blue-grid paving of the Place de la Victoire and banded stone.
+ * Textures are painted once on canvases; texture coordinates are in metres on the models.
+ */
+
+type C2 = CanvasRenderingContext2D;
+const rnd = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+function canvas(M: Materials, name: string, w: number, h: number) {
+  const t = new DynamicTexture(name, { width: w, height: h }, M.scene, true);
+  t.wrapU = t.wrapV = 1;
+  t.anisotropicFilteringLevel = 8;
+  return { t, c: t.getContext() as unknown as C2 };
+}
+
+/**
+ * These surfaces belong to Kinshasa: their keys end with "@kinshasa", so the city frees them when it is left
+ * (Materials.release), and their canvases and per-frame updates go with them.
+ */
+const TAG = '@kinshasa';
+function own(M: Materials, m: PBRMaterial, tex: DynamicTexture[], tick?: () => void) {
+  const o = tick ? M.scene.onBeforeRenderObservable.add(tick) : null;
+  m.onDisposeObservable.addOnce(() => { for (const t of tex) t.dispose(); if (o) M.scene.onBeforeRenderObservable.remove(o); });
+}
+
+/** Grain: many faint lighter and darker specks. */
+function grain(c: C2, w: number, h: number, r: () => number, n: number, a: number, size = 3) {
+  for (let i = 0; i < n; i++) {
+    c.fillStyle = r() < 0.5 ? `rgba(255,255,255,${a * r()})` : `rgba(0,0,0,${a * r()})`;
+    c.fillRect(r() * w, r() * h, 1 + r() * size, 1 + r() * size);
+  }
+}
+
+interface Facade {
+  wall: string;
+  dirt: string;
+  glass: string;
+  frame: string;
+  /** Window width and height as fractions of a bay and of a storey; sill height as a fraction of a storey. */
+  fu: number;
+  fv: number;
+  sill: number;
+  /** Bay and storey in metres. */
+  bay: number;
+  floor: number;
+  mullion?: boolean;
+  seed: number;
+}
+
+const BAYS = 4, FLOORS = 4, PX = 128;
+
+/** Albedo, emission and roughness/metal maps of a façade tile of 4 bays by 4 storeys. */
+function facade(M: Materials, key: string, o: Facade): PBRMaterial {
+  return M.pbr(key + TAG, '#ffffff', 1, 1, (m) => {
+    const W = BAYS * PX, H = FLOORS * PX, r = rnd(o.seed);
+    const A = canvas(M, key + 'A', W, H), E = canvas(M, key + 'E', W, H), R = canvas(M, key + 'R', W, H);
+    const a = A.c, e = E.c, q = R.c;
+    a.fillStyle = o.wall;
+    a.fillRect(0, 0, W, H);
+    grain(a, W, H, r, 9000, 0.09);
+    e.fillStyle = '#000';
+    e.fillRect(0, 0, W, H);
+    // green: roughness, blue: metal
+    q.fillStyle = 'rgb(0,230,0)';
+    q.fillRect(0, 0, W, H);
+    for (let j = 0; j < FLOORS; j++)
+      for (let i = 0; i < BAYS; i++) {
+        const ww = o.fu * PX, wh = o.fv * PX, x = i * PX + (PX - ww) / 2, y = H - (j * PX + o.sill * PX + wh), f = Math.max(2, PX * 0.03);
+        // rain streaks under the sill
+        const g = a.createLinearGradient(0, y + wh, 0, y + wh + PX * 0.55);
+        g.addColorStop(0, o.dirt + 'aa');
+        g.addColorStop(1, o.dirt + '00');
+        a.fillStyle = g;
+        a.fillRect(x + ww * 0.1, y + wh, ww * 0.8, PX * 0.55);
+        a.fillStyle = o.frame;
+        a.fillRect(x - f, y - f, ww + 2 * f, wh + 2 * f);
+        // glass reflects a lighter sky at the top
+        const gl = a.createLinearGradient(0, y, 0, y + wh);
+        gl.addColorStop(0, '#6f8796');
+        gl.addColorStop(0.45, o.glass);
+        gl.addColorStop(1, o.glass);
+        a.fillStyle = gl;
+        a.fillRect(x, y, ww, wh);
+        // blinds or curtains in some rooms
+        const blind = r();
+        if (blind < 0.35) { a.fillStyle = blind < 0.15 ? 'rgba(214,204,180,0.85)' : 'rgba(150,140,120,0.7)'; a.fillRect(x, y, ww, wh * (0.25 + r() * 0.5)); }
+        a.fillStyle = o.frame;
+        if (o.mullion !== false && ww > PX * 0.3) a.fillRect(x + ww / 2 - f / 2, y, f, wh);
+        a.fillRect(x, y + wh * 0.28, ww, f * 0.8);
+        a.fillStyle = 'rgba(255,255,255,0.35)';
+        a.fillRect(x - f * 1.5, y + wh + f, ww + 3 * f, f * 1.2);
+        q.fillStyle = 'rgb(0,30,110)';
+        q.fillRect(x, y, ww, wh);
+        // about a third of the rooms are lit at night, some with cooler light
+        const lit = r();
+        if (lit < 0.36) { e.fillStyle = lit < 0.08 ? '#bcd6ff' : lit < 0.2 ? '#ffd08c' : '#ffb867'; e.fillRect(x, y + (blind < 0.35 ? wh * 0.5 : 0), ww, blind < 0.35 ? wh * 0.5 : wh); }
+      }
+    for (const t of [A.t, E.t, R.t]) { t.uScale = 1 / (BAYS * o.bay); t.vScale = 1 / (FLOORS * o.floor); t.update(true); }
+    m.albedoTexture = A.t;
+    m.emissiveTexture = E.t;
+    m.emissiveColor = hex('#ffffff');
+    m.metallicTexture = R.t;
+    m.useRoughnessFromMetallicTextureGreen = true;
+    m.useMetallnessFromMetallicTextureBlue = true;
+    m.useRoughnessFromMetallicTextureAlpha = false;
+    own(M, m, [A.t, E.t, R.t], () => { m.emissiveIntensity = atmo.night * 0.9; });
+  });
+}
+
+/** Silver screen pierced with round holes in staggered rows (Kinshasa Mall). */
+function perforated(M: Materials): PBRMaterial {
+  return M.pbr('kPerf' + TAG, '#ffffff', 1, 1, (m) => {
+    const S = 256, A = canvas(M, 'kPerfA', S, S), R = canvas(M, 'kPerfR', S, S), r = rnd(7);
+    A.c.fillStyle = '#c9cdd0';
+    A.c.fillRect(0, 0, S, S);
+    grain(A.c, S, S, r, 1500, 0.05, 2);
+    R.c.fillStyle = 'rgb(0,80,215)';
+    R.c.fillRect(0, 0, S, S);
+    const n = 8, p = S / n;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i <= n; i++) {
+        const x = (i + (j % 2) * 0.5) * p, y = (j + 0.5) * p, rr = p * (0.22 + 0.08 * Math.sin(i * 0.9 + j * 0.5));
+        for (const [c, col] of [[A.c, '#20262b'], [R.c, 'rgb(0,200,0)']] as const) { c.fillStyle = col; c.beginPath(); c.arc(x % S, y, rr, 0, Math.PI * 2); c.fill(); }
+      }
+    for (const t of [A.t, R.t]) { t.uScale = t.vScale = 1 / 2.4; t.update(true); }
+    m.albedoTexture = A.t;
+    m.metallicTexture = R.t;
+    m.useRoughnessFromMetallicTextureGreen = true;
+    m.useMetallnessFromMetallicTextureBlue = true;
+    m.useRoughnessFromMetallicTextureAlpha = false;
+    own(M, m, [A.t, R.t]);
+  });
+}
+
+/** Pale paving squares of 3 m edged with blue joints (Place de la Victoire). */
+function blueGrid(M: Materials): PBRMaterial {
+  return M.pbr('kGrid' + TAG, '#ffffff', 0.7, 0, (m) => {
+    const S = 256, A = canvas(M, 'kGridA', S, S), r = rnd(11);
+    A.c.fillStyle = '#d4cfc3';
+    A.c.fillRect(0, 0, S, S);
+    for (let i = 0; i < 24; i++) { A.c.fillStyle = `rgba(${r() < 0.5 ? '200,193,180' : '220,214,203'},0.5)`; A.c.fillRect(r() * S, r() * S, 30 + r() * 80, 30 + r() * 80); }
+    grain(A.c, S, S, r, 4000, 0.08);
+    A.c.strokeStyle = '#2e64b4';
+    A.c.lineWidth = S * 0.06;
+    A.c.strokeRect(0, 0, S, S);
+    A.t.uScale = A.t.vScale = 1 / 3;
+    A.t.update(true);
+    m.albedoTexture = A.t;
+    own(M, m, [A.t]);
+  });
+}
+
+/** Grey stone with a dark course every 2.2 m (the obelisk). */
+function bandedStone(M: Materials): PBRMaterial {
+  return M.pbr('kObel' + TAG, '#ffffff', 0.6, 0, (m) => {
+    const S = 256, A = canvas(M, 'kObelA', S, S), r = rnd(5);
+    A.c.fillStyle = '#9a978f';
+    A.c.fillRect(0, 0, S, S);
+    grain(A.c, S, S, r, 7000, 0.12, 4);
+    A.c.fillStyle = '#4e4c49';
+    A.c.fillRect(0, S * 0.82, S, S * 0.18);
+    A.t.uScale = A.t.vScale = 1 / 2.2;
+    A.t.update(true);
+    m.albedoTexture = A.t;
+    own(M, m, [A.t]);
+  });
+}
+
+/** Materials of the Kinshasa landmarks, or null for a name they do not define. */
+export function kinMaterial(M: Materials, n: string): PBRMaterial | null {
+  switch (n) {
+    case 'facOcre': return facade(M, 'kFacOcre', { wall: '#c68d4e', dirt: '#8a6a48', glass: '#1d2a33', frame: '#a8773f', fu: 0.36, fv: 0.36, sill: 0.3, bay: 2.3, floor: 3.6, mullion: false, seed: 3 });
+    case 'facBeige': return facade(M, 'kFacBeige', { wall: '#d8c7a4', dirt: '#8d7c5e', glass: '#2b3a44', frame: '#bfae8c', fu: 0.42, fv: 0.7, sill: 0.18, bay: 1.8, floor: 4, seed: 5 });
+    case 'facTurq': return facade(M, 'kFacTurq', { wall: '#5fc3b4', dirt: '#5d7d72', glass: '#26343a', frame: '#f1f1ea', fu: 0.5, fv: 0.45, sill: 0.28, bay: 3, floor: 3.6, seed: 9 });
+    case 'facVerre': return facade(M, 'kFacVerre', { wall: '#3c4349', dirt: '#2a2f33', glass: '#25323b', frame: '#59626a', fu: 0.9, fv: 0.84, sill: 0.08, bay: 1.15, floor: 3.4, mullion: false, seed: 17 });
+    case 'facSocle': return facade(M, 'kFacSocle', { wall: '#c9c2b4', dirt: '#8c8476', glass: '#1c252c', frame: '#5d6166', fu: 0.86, fv: 0.62, sill: 0.08, bay: 4, floor: 4.15, seed: 13 });
+    case 'ocre': return M.pbr('kOcre', '#bd8247', 0.85);
+    case 'grisVert': return M.pbr('kGrisVert', '#4b5751', 0.8);
+    case 'auvent': return M.pbr('kAuvent', '#c99355', 0.7, 0, (m) => { m.backFaceCulling = false; m.twoSidedLighting = true; });
+    case 'ailettes': return M.pbr('kAilettes', '#e9e7e1', 0.55);
+    case 'dalles': return M.pbr('kDalles', '#b9b7b0', 0.8);
+    case 'couronne': return M.pbr('kCouronne', '#d9d8d3', 0.6);
+    case 'sombreVerre': return M.pbr('kSombreVerre', '#3a3f44', 0.4, 0.3);
+    case 'bronze': return M.pbr('kBronze', '#5a4630', 0.38, 0.85);
+    case 'granit': return M.pbr('kGranit', '#1b1b1d', 0.25);
+    case 'plateforme': return M.pbr('kPlateforme', '#3d3c3a', 0.8);
+    case 'perfore': return perforated(M);
+    case 'grille': return blueGrid(M);
+    case 'obelisque': return bandedStone(M);
+    case 'toleBrune': return M.pbr('kToleBrune' + TAG, '#8c4a32', 0.7, 0.2, (m) => { const t = M.texture('iron').clone(); t.uScale = t.vScale = 0.22; m.albedoTexture = t; m.onDisposeObservable.addOnce(() => t.dispose()); });
+    case 'blancMat': return M.pbr('kBlancMat', '#e8e6e0', 0.75);
+    case 'cfkAilettes': return M.pbr('kCfkAil', '#ece3cf', 0.55);
+    default: return null;
+  }
+}
