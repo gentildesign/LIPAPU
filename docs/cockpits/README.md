@@ -269,7 +269,27 @@ pas sorti (il le dit alors par un message), etc. Les essais fonctionnels en vol 
 
 Chaque cockpit coûte peu d'appels de dessin, parce que les panneaux d'un même atlas forment un seul maillage, que
 les commandes répétées sont des instances et que les écrans se redessinent à leur propre rythme. Le cockpit
-entier est masqué hors des vues intérieures. Les chiffres relevés par le banc figurent dans le rapport.
+entier est masqué hors des vues intérieures.
+
+Relevés du banc (qualité basse, navigateur sans carte graphique : les images/s n'ont pas de sens ici, les comptes
+oui). « Maillages du cockpit » : ceux du cockpit qui sont dessinés, de la vue la plus légère à la plus chargée.
+« Appels de dessin » : la scène entière (aéroport, ville, avion), vue pilote. « Réponses » : commandes qui ont
+répondu au clic, avion au parking et moteurs arrêtés (les autres attendent un état : pilote automatique engagé,
+alarme active, bouton à maintenir...).
+
+| Cockpit | Commandes | Vues | Maillages du cockpit | Appels de dessin (vue pilote) | Réponses au parking |
+|---|---|---|---|---|---|
+| Okapi N200 | 160 | 9 | 53 à 95 | 804 | 132 sur 150 |
+| Bonobo W300 | 161 | 9 | 53 à 95 | 777 | 131 sur 150 |
+| Likasi N800 | 160 | 8 | 59 à 111 | 860 | 126 sur 151 |
+| Lokele 72 | 116 | 7 | 53 à 88 | 784 | 95 sur 109 |
+| Moineau 172 | 86 | 7 | 50 à 89 | 772 | 56 sur 68 |
+| Simba F-1 | 59 | 5 | 29 à 46 | 641 | 52 sur 59 |
+| Nkoy F-2 | 38 | 5 | 27 à 39 | 638 | 31 sur 38 |
+| Mbemba F-3 | 51 | 5 | 29 à 47 | 649 | 44 sur 51 |
+
+Une commande compte une fois même si elle a plusieurs positions ; les claviers (MCDU, radios, clavier avant)
+comptent pour une commande chacun. Les images/s se mesurent avec `chrome` sur une machine avec carte graphique.
 
 ## 8. Limites connues
 
