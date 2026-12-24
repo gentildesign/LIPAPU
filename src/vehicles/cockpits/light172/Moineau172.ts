@@ -40,7 +40,7 @@ export class Moineau172 extends Deck {
       { id: 'pilot', label: 'Pilot seat', eye: E, yaw: 0, pitch: 0.09, fov: 1 },
       { id: 'copilot', label: 'Co-pilot seat', eye: [-E[0], E[1], E[2]], yaw: 0, pitch: 0.09, fov: 1 },
       { id: 'panel', label: 'Instrument panel', eye: [-0.06, 0.43, 0.0], yaw: 0, pitch: 0.3, fov: 0.72 },
-      { id: 'pfd', label: 'Primary flight display', eye: [-0.2, 0.36, 0.22], yaw: 0, pitch: 0.12, fov: 0.42 },
+      { id: 'pfd', label: 'Primary flight display', eye: [-0.225, 0.36, 0.2], yaw: 0, pitch: 0.12, fov: 0.52 },
       { id: 'switches', label: 'Switches and breakers', eye: [-0.33, 0.29, 0.06], yaw: 0, pitch: 0.24, fov: 0.74 },
       { id: 'pedestal', label: 'Pedestal, trim and fuel selector', eye: [-0.05, 0.3, 0.0], yaw: 0, pitch: 0.8, fov: 0.86 },
       { id: 'overhead', label: 'Overhead console', eye: [-0.1, 0.45, -0.05], yaw: 0, pitch: -1.0, fov: 0.9 },
@@ -56,7 +56,7 @@ export class Moineau172 extends Deck {
     this.yokesAndPedals(P);
     this.overhead();
     this.finish();
-    this.lights([0, 0.69, -0.1], [0, 0.37, 0.44]);
+    this.lights([0, 0.69, -0.1], [0, 0.39, 0.33]);
     this.anim((dt, t) => this.frame(dt, t));
   }
 
@@ -214,7 +214,7 @@ export class Moineau172 extends Deck {
     txt(L, 0.098, 'VOL/ID'); txt(L, 0.0605, 'NAV'); txt(L, 0.03, 'HDG'); txt(L, -0.1, 'ALT');
     this.encoder(B, L, 0.088, { id: id('navVol'), label: lab('NAV volume (push: identification)'), size: 0.0055, depth: 0.008, step: (d) => { const n = g.navBox; g.navVol[n] = clamp01(g.navVol[n] + d * 0.05); g.showPop(`NAV${n + 1} VOL ${Math.round(g.navVol[n] * 100)}%`, unit); }, press: () => { g.navAud[g.navBox] = !g.navAud[g.navBox]; } });
     this.dual(B, L, 0.049, { outer: { id: id('navMhz'), label: lab('NAV frequency (MHz)'), step: (d) => g.navTune(d, true), text: () => g.nav[g.navBox].sby.toFixed(2) }, inner: { id: id('navKhz'), label: lab('NAV frequency (kHz), push: NAV1/NAV2'), step: (d) => g.navTune(d, false), press: () => { g.navBox = 1 - g.navBox; }, text: () => g.nav[g.navBox].sby.toFixed(2) } });
-    this.encoder(B, L, 0.018, { id: id('hdg'), label: lab('Heading bug (push: sync)'), size: 0.0075, depth: 0.009, step: (d) => bus()?.ap.bug('hdg', (t()?.ap.hdg ?? 0) + (d * Math.PI) / 180), press: () => bus()?.ap.bug('hdg', t()?.heading ?? 0), text: () => `${Math.round((((t()?.ap.hdg ?? 0) * 180) / Math.PI + 360) % 360)}°` });
+    this.encoder(B, L, 0.018, { id: id('hdg'), label: lab('Heading bug (push: sync)'), size: 0.0075, depth: 0.009, step: (d) => this.bugTo('hdg', (h) => h + (d * Math.PI) / 180), press: () => this.bugTo('hdg', () => t()?.heading ?? 0), text: () => `${Math.round((((t()?.ap.hdg ?? 0) * 180) / Math.PI + 360) % 360)}°` });
     this.dual(B, L, -0.088, { outer: { id: id('altK'), label: lab('Selected altitude (1000 ft)'), step: (d) => this.altStep(d * 1000), text: () => `${Math.round(((t()?.ap.alt ?? 0) * FT) / 100) * 100} ft` }, inner: { id: id('altH'), label: lab('Selected altitude (100 ft)'), step: (d) => this.altStep(d * 100), text: () => `${Math.round(((t()?.ap.alt ?? 0) * FT) / 100) * 100} ft` } });
     const left: { x: number; y: number; w: number; h: number; label: string; press(): void }[] = [{ x: L, y: 0.071, w: 0.016, h: 0.0075, label: T('NAV standby/active swap'), press: () => { const r = g.nav[g.navBox]; [r.act, r.sby] = [r.sby, r.act]; } }];
     AP_KEYS.forEach((row, j) => row.forEach((k, i) => {
@@ -251,8 +251,14 @@ export class Moineau172 extends Deck {
     this.keypad(B, 0, -0.083, 0.22, 0.01, id('soft'), lab('Soft keys'), soft);
   }
   private altStep(ft: number) {
-    const a = (this.tel?.ap.alt ?? 0) * FT, n = Math.round((a + ft) / Math.abs(ft)) * Math.abs(ft);
-    this.bus?.ap.bug('alt', Math.max(0, n) / FT);
+    this.bugTo('alt', (a) => Math.max(0, Math.round((a * FT + ft) / Math.abs(ft)) * Math.abs(ft)) / FT);
+  }
+  /** Last value sent for each bug: several clicks of a knob within one frame all count. */
+  private pend: Partial<Record<'hdg' | 'alt' | 'vs' | 'spd', { v: number; t: number }>> = {};
+  private bugTo(k: 'hdg' | 'alt' | 'vs' | 'spd', f: (cur: number) => number) {
+    const p = this.pend[k], now = performance.now(), cur = p && now - p.t < 600 ? p.v : (this.tel?.ap[k] ?? 0), v = f(cur);
+    this.pend[k] = { v, t: now };
+    this.bus?.ap.bug(k, v);
   }
   /** Autopilot keys: with the autopilot off they set the modes of the flight director. */
   private apKey(k: string) {
@@ -275,8 +281,8 @@ export class Moineau172 extends Deck {
       case 'APR': bus.ap.approach(); break;
       case 'UP': case 'DN': {
         const s = k === 'UP' ? 1 : -1;
-        if (on && t.ap.vert === 'VS') bus.ap.bug('vs', t.ap.vs + (s * 100) / FT / 60);
-        else if (on && t.ap.vert === 'FLCH') bus.ap.bug('spd', t.ap.spd - s / KT);
+        if (on && t.ap.vert === 'VS') this.bugTo('vs', (v) => v + (s * 100) / FT / 60);
+        else if (on && t.ap.vert === 'FLCH') this.bugTo('spd', (v) => v - s / KT);
         else bus.say('NOSE UP/DN: only in VS and FLC modes', true);
         break;
       }

@@ -598,24 +598,33 @@ export abstract class Cockpit implements CockpitApi {
   }
 
   // ------------------------------------------------------------ mouse
+  /**
+   * Camera frame for picking, built relative to the camera: far from the world origin, matrices that carry the
+   * world position lose millimetres, and a ray started on the far plane (reversed depth) would miss by centimetres.
+   */
+  private camFrame() {
+    const sc = this.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas();
+    if (!cam || !cv) return null;
+    const H = this.home.computeWorldMatrix(true), V = cam.getViewMatrix(), hp = H.getTranslation(), cp = cam.globalPosition;
+    return { H, V, rel: new Vector3(hp.x - cp.x, hp.y - cp.y, hp.z - cp.z), f: cv.clientHeight / 2 / Math.tan(cam.fov / 2), w: cv.clientWidth, h: cv.clientHeight };
+  }
   /** Screen position and depth of a cockpit point. */
   protected project(p: V3): [number, number, number] | null {
-    const sc = this.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas();
-    if (!cam || !cv) return null;
-    const w = cv.clientWidth, h = cv.clientHeight, vp = cam.viewport.toGlobal(w, h), M = this.home.computeWorldMatrix(true), F = cam.getDirection(Vector3.Forward());
-    Vector3.TransformCoordinatesFromFloatsToRef(p[0], p[1], p[2], M, W0);
-    const depth = Vector3.Dot(W0.subtractToRef(cam.globalPosition, W1), F);
-    if (depth < 0.05) return null;
-    Vector3.ProjectToRef(W0, Matrix.IdentityReadOnly, sc.getTransformMatrix(), vp, W1);
-    return [W1.x, W1.y, depth];
+    const F = this.camFrame();
+    if (!F) return null;
+    Vector3.TransformNormalFromFloatsToRef(p[0], p[1], p[2], F.H, W0);
+    W0.addInPlace(F.rel);
+    Vector3.TransformNormalToRef(W0, F.V, W1);
+    if (W1.z < 0.05) return null;
+    return [F.w / 2 + (W1.x / W1.z) * F.f, F.h / 2 - (W1.y / W1.z) * F.f, W1.z];
   }
-  /** Ray under a point of the screen, in aircraft axes. */
+  /** Ray under a point of the screen, in aircraft axes, starting at the eye. */
   protected ray(x: number, y: number): { o: V3; d: V3 } | null {
-    const sc = this.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas();
-    if (!cam || !cv) return null;
-    const w = cv.clientWidth, h = cv.clientHeight, inv = this.home.computeWorldMatrix(true).clone().invert(), V = sc.getViewMatrix(), P = sc.getProjectionMatrix();
-    const a = Vector3.Unproject(new Vector3(x, y, 0), w, h, inv, V, P), b = Vector3.Unproject(new Vector3(x, y, 1), w, h, inv, V, P);
-    return { o: [a.x, a.y, a.z], d: norm([b.x - a.x, b.y - a.y, b.z - a.z]) };
+    const F = this.camFrame();
+    if (!F) return null;
+    const Vi = F.V.clone().invert(), Hi = F.H.clone().invert();
+    const dw = Vector3.TransformNormal(new Vector3((x - F.w / 2) / F.f, -(y - F.h / 2) / F.f, 1), Vi), d = Vector3.TransformNormal(dw, Hi), o = Vector3.TransformNormal(F.rel.scale(-1), Hi);
+    return { o: [o.x, o.y, o.z], d: norm([d.x, d.y, d.z]) };
   }
   /** Control under a point of the screen. */
   pickCtl(x: number, y: number): Ctl | null {
