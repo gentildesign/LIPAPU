@@ -147,6 +147,10 @@ export abstract class Session {
     this.onEnd?.(r);
   }
 
+  /** What the camera follows; a session may hold it still. */
+  protected aim(t: CameraTarget): CameraTarget {
+    return t;
+  }
   /** One rendered frame of simulation. */
   update(dt: number) {
     if (this.ended) return;
@@ -159,7 +163,7 @@ export abstract class Session {
     if (input.pressed('map')) ui.set((s) => ({ map: !s.map }));
     this.simulate(dt);
     this.runSteps(dt);
-    const t = this.target();
+    const t = this.aim(this.target());
     this.rig.update(dt, t, input);
     this.puffs.update(dt);
     const c = this.stage.camera.position, v = this.rig.vel;

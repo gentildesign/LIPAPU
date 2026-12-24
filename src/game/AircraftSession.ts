@@ -378,6 +378,10 @@ export class AircraftSession extends Session {
    * hard a landing) leaves it smoking. A building that was hit comes down if the impact carried enough energy for its
    * size; towers of more than twelve floors and monuments only burn.
    */
+  /** After an explosion the camera stays on the fire, not on the hidden wreck still sliding away. */
+  protected aim(t: CameraTarget): CameraTarget {
+    return this.exploded ? { ...t, pose: this.blast, pitch: 0, roll: 0, speed: 0, vx: 0, vy: 0, vz: 0 } : t;
+  }
   private wreckage(reason: string) {
     const S = this.sim, p = S.pose, v = this.preVel, sp = v.length(), G = this.earth.ground;
     if (reason === 'building' || reason === 'terrain' || sp > 25) {
@@ -819,8 +823,8 @@ export class AircraftSession extends Session {
     this.qt.set(p.qx, p.qy, p.qz, p.qw);
   }
   protected target(): CameraTarget {
-    const s = this.sim, m = this.model, still = this.exploded;
-    return { jet: this.jet, pose: still ? this.blast : s.pose, heading: s.heading, pitch: still ? 0 : s.pitchAng, roll: still ? 0 : s.rollAng, speed: still ? 0 : s.speed, vx: still ? 0 : s.vel.x, vy: still ? 0 : s.vel.y, vz: still ? 0 : s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+    const s = this.sim, m = this.model;
+    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
   }
   protected surroundings(): Surroundings {
     const p = this.sim.pose, W = this.world, air = W.airports.some((q) => q.contains(p.x, p.z)), city = !air && W.density > 0.2 ? clamp01(W.density * 0.8) * (W.buildings ? 1 : 0.3) : 0.1;
