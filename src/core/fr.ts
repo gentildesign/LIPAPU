@@ -501,7 +501,7 @@ export const FR: Record<string, string> = {
   'Fictional private owner: pearl white, black and copper': 'Propriétaire privé fictif : blanc nacré, noir et cuivre',
   'Fictional flying school: bright orange for visibility': 'École de pilotage fictive : orange vif pour être bien vue',
   // Cockpit
-  'Flaps': 'Volets',
+  'Flaps': 'Volets', 'Flaps at notch {0}': 'Volets au cran {0}', 'Auto landing': 'Atterrissage auto', 'Speed up time': 'Accélérer le temps', 'Slow time': 'Ralentir le temps', 'To the descent': 'Vers la descente', 'Flight help': 'Aide au pilotage', 'Hide display': 'Affichage',
   'COCKPIT SAFETY CHECK': 'VÉRIFICATION COCKPIT', 'DOWN': 'SORTI', 'CHECK': 'VÉRIFIÉ', 'Brakes': 'Freins', 'Flight controls': 'Commandes de vol', 'FREE': 'LIBRES', 'ON': 'MARCHE', 'Altimeter': 'Altimètre', 'Final': 'Finale', 'ARMED': 'ARMÉ', 'FULL': 'PLEINS',
   'Heading': 'Cap',
   'Altitude': 'Altitude',

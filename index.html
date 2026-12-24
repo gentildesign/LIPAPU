@@ -2,14 +2,20 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content" />
     <meta name="theme-color" content="#0b0e12" />
     <meta name="description" content="Simulateur d'aviation civile dans le navigateur : 13 avions, 13 aéroports, neuf villes en 3D, de Kinshasa à Paris, Nairobi et Addis-Abeba." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ultimate Sim" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Ultimate Simulator: World in Motion</title>
     <style>
       body { margin: 0; background: #07090c; }
-      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; padding: 0 8vw; color: #fff; font: 15px/1.5 system-ui, sans-serif; }
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; padding: 0 8%; color: #fff; font: 15px/1.5 system-ui, sans-serif; }
       .boot b { font-size: 34px; line-height: 1.1; }
       .boot p { margin: 0; max-width: 60ch; }
       .boot button { min-width: 220px; padding: 12px 20px; border: 0; background: #ffb030; color: #07090c; font: 700 15px system-ui, sans-serif; cursor: pointer; pointer-events: auto; }

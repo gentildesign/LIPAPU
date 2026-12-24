@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { T } from '@/core/i18n';
+import { onTurn, turned } from '@/core/screen';
 import { useStore } from '@/core/store';
 import type { AircraftClass } from '@/core/types';
 import { game } from '@/game/Game';
@@ -13,6 +14,7 @@ import { audio } from '@/audio/AudioManager';
 import { vehicleById } from '@/vehicles/catalog';
 import { Btn, clock, configure, Cta, Glyph, Go, isFiction, launchText, picture, Prompt, Stars, useAutoFocus, useBack } from './bits';
 import { Hud } from './Hud';
+import { Icon } from './icons';
 import { Launcher } from './Launcher';
 import { SettingsPanel, type SettingsTab } from './Settings';
 
@@ -29,6 +31,7 @@ export function App() {
       {s === 'error' && <ErrorScreen />}
       {lost && <div className="veil solid" data-modal><h1>{T('Graphics interrupted')}</h1><p>{T('The graphics driver restarted. Your progress is saved, and the scene will come back by itself in a moment.')}</p><div className="stack"><Btn kind="go" focus onClick={() => location.reload()}>{T('Reload the page')}</Btn></div></div>}
       <Toasts play={s === 'playing'} />
+      <TurnPhone />
     </>
   );
 }
@@ -157,6 +160,13 @@ function ErrorScreen() {
       </div>
     </div>
   );
+}
+
+/** The page lies down by itself on a phone held upright; a drawing shows for a moment which way to turn it. */
+function TurnPhone() {
+  const [on, set] = useState(turned);
+  useEffect(() => onTurn(set), []);
+  return on ? <div className="turn-phone" role="img" aria-label={T('Turn your phone sideways')}><Icon name="tablet" size={58} /></div> : null;
 }
 
 function Toasts({ play }: { play: boolean }) {

@@ -149,11 +149,11 @@ export function target(c: C, W: number, H: number, metric: boolean) {
 }
 
 /** Only what can end the flight is written on the screen. */
-export function warning(c: C, W: number, H: number) {
+export function warning(c: C, W: number, y: number) {
   if (!live.warn || performance.now() % 700 > 480) return;
   c.save();
   shade(c);
-  text(c, live.warn, W / 2, H * 0.27, sign(40), COL.red, 'center');
+  text(c, live.warn, W / 2, y, sign(40), COL.red, 'center');
   c.restore();
 }
 
@@ -179,13 +179,65 @@ export function place(c: C, x: number, y: number, metric: boolean, small = false
   c.save();
   shade(c);
   if (name) text(c, name, x, y, sign(small ? 26 : 32, 700));
-  text(c, rest.join('   '), x, y + (small ? 18 : 21), font(small ? 12 : 13.5), COL.steel);
-  if (live.warp > 1) text(c, T('Time ×{0}', live.warp), x, y + (small ? 38 : 45), sign(small ? 20 : 23, 700), COL.amber);
+  text(c, rest.join('   '), x, y + (small ? 21 : 21), small ? sign(18, 700) : font(13.5), small ? '#dfe5ea' : COL.steel);
+  if (live.warp > 1) text(c, T('Time ×{0}', live.warp), x, y + (small ? 42 : 45), sign(small ? 20 : 23, 700), COL.amber);
   c.restore();
 }
 
 /** Soft darkening of the corners that hold instruments, instead of panels. */
-export function corners(c: C, W: number, H: number, spots: [number, number, number][]) {
-  void H; void W;
+export function corners(c: C, spots: [number, number, number][]) {
   for (const [x, y, r] of spots) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,.46)'); g.addColorStop(0.55, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+}
+/** On a phone, one even shade behind everything that sits along the top edge. */
+export function scrim(c: C, W: number, h: number) {
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(0.5, 'rgba(0,0,0,.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0, 0, W, h);
+}
+
+/** Phone dashboard: speed, horizon and altitude side by side in the middle of the top edge, like the main screen of an airliner. */
+export function strip(c: C, cx: number, y: number, sp: AircraftSpec, metric: boolean) {
+  const jet = sp.cls === 'fighter', k = metric ? MS_TO_KMH : MS_TO_KT, a = metric ? 1 : M_TO_FT, R = 35, cy = y + R, gap = R + 14, on = blink(), px = 1.5, p = tel.pitch / DEG, o = p * px;
+  shade(c);
+  // Speed, red outside the safe range
+  const v = tel.ias, odd = (!tel.onGround && v < sp.vApproach * 0.82) || v > sp.vMax * 0.98;
+  text(c, String(Math.round(v * k)), cx - gap, cy + 12, sign(52), odd ? COL.red : COL.white, 'right');
+  const sw = c.measureText(String(Math.round(v * k))).width, sub = [metric ? 'KM/H' : 'KT', ...(jet ? [`M ${dec(tel.mach, 2)}`, `${dec(tel.g, 1)} G`] : [])];
+  text(c, sub.join('   '), cx - gap, cy + 31, sign(17, 700), jet && Math.abs(tel.g) > 7.5 ? COL.red : COL.steel, 'right');
+  // Altitude, with the climb or the descent beside it, and the height above the ground when it matters
+  const alt = String(Math.round(tel.altitude * a));
+  text(c, alt, cx + gap, cy + 12, sign(52), COL.white);
+  const w = c.measureText(alt).width, vs = clamp(tel.verticalSpeed / 12, -1, 1), low = !tel.onGround && tel.agl < 760;
+  if (Math.abs(vs) > 0.05) { const x = cx + gap + w + 11, e = cy - 4 - vs * 17, d = Math.sign(vs); c.fillStyle = tel.verticalSpeed < -13 && tel.agl < 600 ? COL.red : COL.blue; c.fillRect(x - 1.5, Math.min(cy - 4, e), 3, Math.abs(vs) * 17); c.beginPath(); c.moveTo(x, e - d * 8); c.lineTo(x - 6, e); c.lineTo(x + 6, e); c.fill(); }
+  text(c, metric ? 'M' : 'FT', cx + gap, cy + 31, sign(17, 700), COL.steel);
+  if (low) text(c, `${Math.round(tel.agl * a)} AGL`, cx + gap + (metric ? 17 : 21), cy + 31, sign(17, 700), tel.agl < 60 && tel.gear < 0.5 ? COL.red : COL.white);
+  // What keeps the aircraft from leaving, before the speed
+  const L: [IconName, string][] = [];
+  if (!tel.engines.length || !tel.engines.every((e) => e.running)) L.push(['engine', tel.engines.some((e) => e.starting) ? (on ? COL.amber : COL.off) : COL.red]);
+  if (tel.parkingBrake) L.push(['handbrake', COL.red]);
+  L.forEach(([n, col], i) => drawIcon(c, n, cx - gap - Math.max(sw, 40) - 24 - i * 30, cy - 4, 24, col));
+  // Heading, autopilot and runway lights under the horizon
+  const ap = tel.ap.on ? (tel.ap.appr ? 'AP  APP' : 'AP') : '', s = `${hdg(tel.heading)}°`;
+  c.font = sign(21, 700);
+  const w1 = c.measureText(s).width, w2 = ap ? c.measureText(ap).width + 12 : 0, x0 = cx - (w1 + w2) / 2, by = cy + R + 21;
+  text(c, s, x0, by, sign(21, 700));
+  if (ap) text(c, ap, x0 + w1 + 12, by, sign(21, 700), COL.green);
+  if (live.papi >= 0 && live.ils && tel.gear > 0.5 && !tel.onGround) for (let i = 0; i < 4; i++) { c.fillStyle = i < 4 - live.papi ? '#ff3a2a' : '#fff'; c.beginPath(); c.arc(cx - 21 + i * 14, by + 12, 4.6, 0, TAU); c.fill(); }
+  shade(c, false);
+  // Round horizon
+  c.save();
+  c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.clip();
+  c.translate(cx, cy);
+  c.rotate(-tel.roll);
+  c.fillStyle = '#2f6fa3'; c.fillRect(-90, -300 + o, 180, 300);
+  c.fillStyle = '#6b4c30'; c.fillRect(-90, o, 180, 300);
+  c.fillStyle = COL.white; c.fillRect(-90, o - 0.9, 180, 1.8);
+  for (let d = Math.ceil((p - 20) / 10) * 10; d <= p + 20; d += 10) if (d) c.fillRect(-9, o - d * px - 0.6, 18, 1.2);
+  c.restore();
+  c.strokeStyle = COL.amber; c.lineWidth = 3; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(cx - 23, cy); c.lineTo(cx - 9, cy); c.moveTo(cx + 23, cy); c.lineTo(cx + 9, cy); c.moveTo(cx, cy); c.lineTo(cx, cy); c.stroke();
+  c.lineCap = 'butt';
+  c.strokeStyle = 'rgba(244,246,247,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+  // Runway axis and glide path, once the destination is near: fly towards the diamonds that ride on the rim
+  if (live.ils && (!live.to || live.left < 45)) for (const [x, q] of [[cx - clamp(live.loc, -1.4, 1.4) * 17, cy + R], [cx + R, cy + clamp(live.gs, -1.4, 1.4) * 17]]) { c.fillStyle = COL.guide; c.strokeStyle = '#14181c'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, q - 7); c.lineTo(x + 7, q); c.lineTo(x, q + 7); c.lineTo(x - 7, q); c.closePath(); c.fill(); c.stroke(); }
 }

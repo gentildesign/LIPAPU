@@ -10,9 +10,11 @@ export const ICONS = {
   right: '!M21 12l-8.500-7.500v4.700H3v5.600h9.500v4.700z',
   handbrake: LAMP + 'M10.300 15.300V8.700h2.100a2 2 0 0 1 0 4h-2.100',
   brake: LAMP + 'M12 8.300v4.400M12 15.200v.300',
-  engine: 'M6 9.500h2.500v-2H7M8.500 7.500H12M9 9.500h5l2.500 2.500H19v-1.500h2v7h-2V16h-2.500l-2 2.500H8.500L6 16zM6 12.500H3M3 10.500v4',
+  engine: DOT(12, 12, 9) + DOT(12, 12, 2.4) + 'M12 9.600c.2-2.500 1.300-4.500 3.200-5.800M14.080 10.800c2.270-1.080 4.550-1.120 6.630-.120M14.080 13.200c2.070 1.420 3.240 3.370 3.420 5.670M12 14.400c-.2 2.500-1.300 4.500-3.200 5.800M9.920 13.200c-2.270 1.080-4.550 1.120-6.630.120M9.920 10.800c-2.070-1.420-3.240-3.370-3.420-5.670',
   // Aircraft
-  gear: 'M8 3h8M12 3v8.500M12 11.500L7.500 14M12 11.500l4.500 2.500' + DOT(7.500, 17.300, 3) + DOT(16.500, 17.300, 3),
+  gear: 'M8 3h8M12 3v13M12 11.500L8.800 3M8.500 16h7M4.300 12.900a1.700 1.700 0 0 1 3.400 0v6.200a1.700 1.700 0 0 1-3.400 0zM16.300 12.900a1.700 1.700 0 0 1 3.400 0v6.200a1.700 1.700 0 0 1-3.400 0z',
+  wing: 'M2 13.400c2.900-4.700 9.600-5 14-.700z',
+  takeoff: '!M2.700 10.400l1.700-.500 2.300 1.900 3.100-.900-3.900-5.800 2.100-.600 6.200 4.700 3.800-1.100c1.500-.4 2.900-.1 3.200.8s-.7 1.900-2.200 2.300L5.900 14.900zM3 18.200h18v2.100H3z',
   flapsDown: 'M2.500 9.500c3-3.400 8.500-3.400 12.500-.500zM16.500 10l5 5.500M8.500 13.500v7M5.700 17.700l2.800 2.800 2.800-2.800',
   flapsUp: 'M2.500 9.500c3-3.400 8.500-3.400 12.500-.500zM16.500 9h5.500M8.500 20.500v-7M5.700 16.300l2.800-2.800 2.800 2.800',
   spoilers: 'M2 17c4-3.800 13-3.800 20 1zM9.500 14L13 6.500M15 14.700l3-6.200',
@@ -48,11 +50,13 @@ export const ICONS = {
   close: 'M6 6l12 12M18 6L6 18',
   eye: 'M2.500 12c4.500-7.300 14.500-7.300 19 0-4.500 7.300-14.500 7.300-19 0z' + DOT(12, 12, 2.8),
   prev: 'M15 5l-7 7 7 7',
+  up: 'M5 15l7-7 7 7',
+  down: 'M5 9l7 7 7-7',
   next: 'M9 5l7 7-7 7',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   lock: 'M5.500 10.500h13v10h-13zM8.300 10.500V7.500a3.700 3.700 0 0 1 7.400 0v3',
-  tablet: 'M6 2.500h8v13H6zM9 13.300h2M17.500 8.500c2.500 1.500 3.300 4.500 2 7.500M11 19.500c3 1.800 6.700.5 8.500-3.300M20.800 13.800l-1.300 2.700-2.700-1',
+  tablet: 'M3.500 2.500H12v13.500H3.500zM15 12.500h6.500V21H8v-2M15.500 3.500c2.900.4 4.600 2.200 4.800 5.200M22.300 6.600l-2 2.300-2.500-1.800',
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -76,6 +80,6 @@ export function drawIcon(c: CanvasRenderingContext2D, name: IconName, x: number,
 
 /** Icon that stands for an action, for prompts without words. */
 export const ACTION_ICON: Record<string, IconName> = {
-  pitch: 'pitch', roll: 'roll', yaw: 'yaw', throttle: 'throttle', wheelBrake: 'brake', gear: 'gear', flapsDown: 'flapsDown', flapsUp: 'flapsUp', spoilers: 'spoilers', afterburner: 'throttle', parkingBrake: 'handbrake', engine: 'engine', lights: 'lights', assist: 'assist',
+  pitch: 'pitch', roll: 'roll', yaw: 'yaw', throttle: 'throttle', wheelBrake: 'brake', gear: 'gear', flapsDown: 'flapsDown', flapsUp: 'flapsUp', spoilers: 'spoilers', afterburner: 'takeoff', parkingBrake: 'handbrake', engine: 'engine', lights: 'lights', assist: 'assist',
   autopilot: 'autopilot', approach: 'approach', radio: 'radio', comms: 'radio', warpUp: 'faster', warpDown: 'slower', skip: 'skip', map: 'map', camera: 'camera', recover: 'recover', pause: 'pause', hud: 'eye',
 };

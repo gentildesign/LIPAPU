@@ -1,4 +1,5 @@
 import { LoadError } from '@/world/data';
+import { isPhone, shift, takeScreen } from '@/core/screen';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import { T } from '@/core/i18n';
@@ -88,10 +89,12 @@ export class Game {
     // Browsers only allow sound after a gesture
     const wake = () => { audio.unlock(); if (ui.get().screen === 'menu') audio.setMusic(true); };
     for (const e of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(e, wake, { passive: true });
+    // On a phone the first touch takes the whole screen, sideways
+    if (isPhone()) window.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') void takeScreen(); }, { once: true });
     let drag = false;
     c.addEventListener('pointerdown', () => { drag = ui.get().screen === 'menu'; });
     window.addEventListener('pointerup', () => { drag = false; });
-    window.addEventListener('pointermove', (e) => { if (drag) this.menu?.drag(e.movementX, e.movementY, 0); });
+    window.addEventListener('pointermove', (e) => { if (drag) this.menu?.drag(...shift(e.movementX, e.movementY), 0); });
     c.addEventListener('wheel', (e) => { if (ui.get().screen === 'menu') this.menu?.drag(0, 0, Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (ui.get().screen === 'playing') this.pause(); flushSave(); } });
     input.pads.onDisconnect = (n) => { toast(T('Controller disconnected: {0}', n), 'bad'); if (ui.get().screen === 'playing') this.pause(); };
@@ -172,8 +175,7 @@ export class Game {
   }
 
   launch(request: LaunchConfig, spot: Snapshot | null = null) {
-    // On a phone the game takes the whole screen, sideways, when the browser allows it
-    if (input.ui.get().lastDevice === 'touch' && !document.fullscreenElement) void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => undefined);
+    if (input.ui.get().lastDevice === 'touch') void takeScreen();
     const cfg = this.settle(request), real = !FICTION.includes(cfg.world as FictionId), base = spot ?? airportBy(cfg.from) ?? (real ? FRAMES.kinshasa : { lat: 12, lon: 20 });
     this.inMenu = false;
     ui.set({ screen: 'loading', config: cfg, progress: 0, progressLabel: T('Preparing'), results: null, settingsOpen: false, map: false, comms: false, error: null });
