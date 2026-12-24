@@ -33,8 +33,8 @@ export interface CockpitBus {
     lateral(m: 'HDG' | 'NAV'): void;
     vertical(m: 'ALT' | 'VS' | 'FLCH'): void;
     approach(): void;
-    /** Back to the route and the planned altitude and speed. */
-    managed(): void;
+    /** Planned speed and altitude (and the route); or only the speed, or only the altitude. */
+    managed(k?: 'spd' | 'alt'): void;
   };
   /** Flight plan: fly direct to a later fix of the route (index in the route); false when it cannot. */
   route: { direct(i: number): boolean };

@@ -535,10 +535,11 @@ export class AircraftSession extends Session {
     else if (k === 'spd') { this.spdSel = clamp((Math.round(((this.spdSel ?? A.spd) * MS_TO_KT) / 5) * 5 + d * 5) / MS_TO_KT, S.vApproach, this.spec.vMax * 0.97); A.spd = this.spdSel; }
     else A.setVs((A.vert === 'VS' ? A.vs : S.vs) + d);
   }
-  /** Back to the route, the planned altitude and the planned speed. */
-  managed() {
-    this.altSel = this.spdSel = null;
-    if (this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
+  /** Back to the route, the planned altitude and the planned speed; or only the speed, or only the altitude. */
+  managed(k?: 'spd' | 'alt') {
+    if (k !== 'alt') this.spdSel = null;
+    if (k !== 'spd') this.altSel = null;
+    if (!k && this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
   }
   private warpLimit() {
     const S = this.sim;
@@ -845,7 +846,7 @@ export class AircraftSession extends Session {
         lateral: (m) => { const h = A.hdg; if (!A.on) this.engage(); if (!A.on) return; A.lat = m === 'NAV' && A.track === null ? 'HDG' : m; if (A.lat === 'HDG') A.hdg = h; },
         vertical: (m) => { if (!A.on) this.engage(); if (!A.on) return; if (m === 'ALT') { this.altSel = roundFt(S.altitude, 100); A.setAltitude(this.altSel); A.vert = 'ALT'; } else if (m === 'VS') A.setVs(S.vs); else A.vert = 'FLCH'; },
         approach: () => this.arm(),
-        managed: () => this.managed(),
+        managed: (k) => this.managed(k),
       },
       // Direct to a later fix: the tracker only ever moves forwards, as when a fix is passed
       route: { direct: (i) => { const tr = this.track, F = this.route?.fixes; if (!tr || !F || i <= tr.leg || i >= F.length) return false; tr.leg = i; return true; } },

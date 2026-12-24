@@ -1,0 +1,237 @@
+# Cockpits interactifs
+
+Ce document décrit les cockpits interactifs du simulateur : ce qui est livré, comment ils sont construits, comment ils
+parlent à la simulation, ce qui a été testé, les hypothèses retenues et les limites connues.
+
+Tout est construit en code TypeScript (Babylon.js), sans fichier 3D ni image externe, comme le reste du jeu
+(voir `docs/SOURCES.md`). Les noms d'avions, de constructeurs et de suites avioniques sont fictifs.
+
+## 1. Cockpits livrés
+
+| Brief | Avion (identifiant) | Inspiration | Cockpit | Commandes | Vues |
+|---|---|---|---|---|---|
+| 02 | Moineau 172 (`trainer`) | monomoteur école à aile haute, planche « glass » | `light172/Moineau172.ts`, avionique `lx1000.ts` | voir le rapport du banc | 7 |
+| 03 | Lokele 72 (`atr`) | biturbopropulseur régional | `atr72/Lokele72.ts`, `displays.ts` | voir le rapport du banc | 7 |
+| 04 | Okapi N200 (`narrow`) | biréacteur court-courrier à mini-manches | `airbus/SideStickLiner.ts`, `ecam.ts` | voir le rapport du banc | 9 |
+| 05 | Bonobo W300 (`wide`) | biréacteur long-courrier à mini-manches | même classe que l'Okapi, cabine plus large, troisième MCDU | voir le rapport du banc | 9 |
+| 06 | Likasi N800 (`n800`) | biréacteur court-courrier à manches classiques | `n800/LikasiN800.ts`, `displays.ts` | voir le rapport du banc | 8 |
+| 01 | Simba F-1, Nkoy F-2, Mbemba F-3 | chasseurs fictifs non armés | pas encore livré | — | — |
+
+Les avions qui n'ont pas de cockpit interactif gardent leur cockpit d'origine, sans changement.
+
+L'Okapi et le Bonobo partagent un seul module, comme les deux familles d'avions qu'ils évoquent partagent un poste de
+pilotage commun : même planche, même FCU, mêmes panneaux. Seuls changent la largeur de la cabine (prise sur la
+coque extérieure), le nombre de MCDU et l'inscription du pylône. Un Airbus ne devient jamais un Boeing : le N800 a son
+propre module, avec manches, MCP, panneau de démarrage et poignées feu à la Boeing.
+
+## 2. Utilisation en jeu
+
+- Touche **1** (vue cockpit) : la première pression entre dans le cockpit, les suivantes passent d'une vue à l'autre
+  (pilote, copilote, planche, PFD, auvent, pylône, panneau supérieur...). Le nom de la vue s'affiche.
+- **Clic gauche** : interrupteur suivant, bouton enfoncé, sélecteur d'un cran à droite, levier d'un cran vers l'avant.
+  **Clic droit** : l'inverse. Sur les boutons du FCU : gauche = pousser (géré), droit = tirer (sélecté).
+- **Molette** sur un bouton rotatif : le tourner. Ailleurs, la molette zoome pour lire les instruments.
+- **Glisser** un levier (manettes, volets, aérofreins) : le déplacer en continu.
+- Le survol d'une commande affiche son nom et son état, en français (inscriptions du panneau en anglais
+  aéronautique, comme sur un vrai avion).
+- Les touches du jeu restent valables : un appui sur la touche du train bouge aussi le levier du cockpit, etc.
+
+## 3. Architecture
+
+```
+src/vehicles/cockpits/
+  core/types.ts        CockpitBus (COCKPIT_CONTROLS), Ctl (une commande), View, CockpitApi
+  core/Cockpit.ts      classe de base : panneaux imprimés, atlas, commandes à pivot, voyants, écrans,
+                       éclairage, vues, souris (clic, clic droit, glisser, molette)
+  core/controls.ts     Deck : formes des commandes (interrupteurs, boutons-poussoirs, rotacteurs, leviers...)
+  liner/Liner.ts       base des avions de ligne : coque intérieure, sièges, manches, palonniers, panneaux
+  liner/efis.ts        PFD, ND, horloge, radios, en style « boeing », « airbus » ou « atr »
+  liner/fms.ts         MCDU/CDU : pages, touches, plan de vol
+  light172/            Moineau 172 et sa suite LX 1000
+  atr72/               Lokele 72
+  n800/                Likasi N800
+  airbus/              Okapi N200 et Bonobo W300 (SideStickLiner), écrans ECAM (ecam.ts)
+  index.ts             registre : identifiant d'avion -> fabrique du cockpit
+src/sim/systems/Systems.ts   systèmes de bord simplifiés (électricité, APU, prélèvements, carburant,
+                             hydraulique, démarrage, feux, alarmes), par famille d'avion
+```
+
+### Panneaux et commandes
+
+- Un `Panel` est un plan repéré (centre, axes u et v, largeur, hauteur). Les inscriptions, traits et vis sont
+  peints dans un atlas partagé (albédo 2048² et émissif 1024²) : un panneau entier coûte un seul maillage.
+- Chaque commande (`Ctl`) a un **identifiant unique** (`ovh.elec.bat1`, `fcu.alt`, `tl1`...), un libellé traduit,
+  un point de sélection, des crans, une fonction `get()` qui lit l'état réel et une fonction `set()` qui agit.
+- Les pièces mobiles répétées (interrupteurs, boutons, capuchons) sont des **instances** groupées par forme ; chaque
+  instance a son propre **pivot** (matrice de repos + pose fonction de la valeur). Les leviers uniques sont des
+  pièces à part, avec leur pivot.
+- Les légendes lumineuses des boutons-poussoirs sont peintes dans un atlas dédié, redessiné seulement quand un état
+  change.
+- Les écrans sont des textures dynamiques redessinées à leur propre fréquence (10 à 30 Hz), et seulement quand le
+  cockpit est visible.
+- Règle suivie : aucune commande décorative. Chaque commande agit sur un système, un levier de la simulation ou un
+  affichage. Quand la simulation ne permet pas une fonction, la commande dit pourquoi (message) au lieu de feindre.
+
+### Éclairage réglable
+
+Dans chaque cockpit : éclairage intégré des panneaux (inscriptions), projecteurs d'ambiance (flood), plafonnier
+(dome), test des voyants, luminosité de chaque écran. Les lumières du cockpit n'éclairent que les maillages du cockpit.
+
+## 4. API cockpit ↔ simulation
+
+Le cockpit ne touche jamais directement au modèle de vol. Il passe par deux interfaces :
+
+- **Lecture (FLIGHT_DATA)** : la télémétrie du jeu (`Telemetry`) et l'état des systèmes (`AircraftSystems`).
+- **Écriture (COCKPIT_CONTROLS)** : l'objet `CockpitBus` que fournit la session de vol, par les mêmes chemins que les
+  touches du clavier.
+
+| Membre | Rôle |
+|---|---|
+| `sys` | systèmes de bord : interrupteurs (`sys.set('bat1', 1)`), tensions, APU, moteurs, alarmes |
+| `press(action)` | une action du jeu, exactement comme sa touche |
+| `knob(k, d)` | cible du pilote automatique, un cran à la fois |
+| `throttle(v)` | manettes 0..1 (désengage l'automanette, comme sur l'avion) |
+| `flaps(i)`, `gear(down)`, `speedBrake(out)`, `parkingBrake(on)`, `trim(d)` | leviers |
+| `ap.toggle`, `ap.bug`, `ap.lateral`, `ap.vertical`, `ap.approach`, `ap.disconnect`, `ap.autothrust`, `ap.managed` | pilote automatique et automanette |
+| `route.direct(i)` | direct vers un point du plan de vol |
+| `com.tuned()`, `com.tune(mhz)` | radio COM reliée aux contrôleurs du jeu |
+| `sound(name)`, `say(text)` | retours sonores et messages courts |
+
+### Modifications des systèmes existants
+
+Toutes sont additives : les avions sans cockpit interactif se comportent exactement comme avant.
+
+| Fichier | Changement | Pourquoi |
+|---|---|---|
+| `game/AircraftSession.ts` | crée les systèmes et le cockpit quand l'avion en a un ; fournit le bus ; volets refusés sans énergie ; frein automatique ; feux un par un | relier le cockpit à la simulation |
+| `game/AircraftSession.ts` | `managed(k?)` accepte `'spd'` ou `'alt'` pour ne rendre gérée que la vitesse ou l'altitude | boutons poussés du FCU (sans argument : comportement d'avant, inchangé) |
+| `game/Session.ts` | la touche de vue cockpit, pressée à nouveau, passe à la vue suivante | plusieurs places et vues d'instruments |
+| `input/InputManager.ts` | une commande sous la souris prend le clic, le glisser et la molette | manipuler les commandes |
+| `camera/CameraRig.ts` | lacet et champ de vision propres à chaque vue ; zoom à la molette | vues d'instruments |
+| `sim/AircraftSim.ts` | `trim(d)` décale la trajectoire tenue | volants de compensation |
+| `core/types.ts` | `lamps` facultatif dans la télémétrie | feux extérieurs un par un |
+| `vehicles/models/*` | l'avion expose son cockpit interactif et la vue de chaque place | intégration au modèle |
+
+## 5. Détail par cockpit
+
+Niveau de confiance des hypothèses : **ÉLEVÉ** (conforme au fonctionnement réel), **MOYEN** (simplifié mais fidèle
+dans l'esprit), **FAIBLE** (choix pour la simulation, différent du réel).
+
+### Okapi N200 et Bonobo W300 (mini-manches)
+
+Panneaux et commandes : planche à six écrans (PFD, ND, E/WD, SD), transfert PFD/ND, relief sur ND, horloge et
+chronomètre, ISIS avec calage, indicateur de pression de freins, freinage automatique LO/MED/MAX, levier de train
+avec voyants ; auvent avec FCU complet (vitesse/Mach, cap/route, altitude et pas de 100 ou 1000 ft, V/S ou FPA,
+AP1, AP2, A/THR, LOC, APPR, EXPED), deux panneaux EFIS (calage STD/QNH, FD, LS, filtres de carte, mode et échelle,
+VOR/ADF), alarmes générales, priorité des mini-manches ; panneau supérieur (ADIRS et alignement, feu moteurs et
+APU avec cache et agents, hydraulique, carburant, électricité, conditionnement d'air et prélèvements, antigivrage,
+feux extérieurs, APU, consignes passagers, éclairage intérieur) ; pylône (deux MCDU, trois sur le Bonobo, panneau
+ECAM avec pages, CLR, RCL, ALL, EMER CANC, T.O CONFIG, manettes à crans REV/IDLE/CL/MCT/TOGA avec déconnexion
+d'automanette, interrupteurs moteurs, sélecteur de mode, aérofreins, volets, frein de parking, volants de trim,
+deux RMP, radar météo, éclairage du pylône) ; mini-manches avec déconnexion du pilote automatique et alternat.
+
+Fonctions testées (clics réels dans le navigateur) :
+
+- au sol : sélecteur IGN START, interrupteur moteur 1 puis 2 → démarrage automatique des deux moteurs par l'air de
+  l'APU ; frein de parking ; manettes de 10 en 10 % ; inversion de poussée au sol ; aérofreins ARMED / RET / 1/2 /
+  FULL ; volets 0 → 2 ; pages ECAM, test T.O CONFIG, CLR ; volant de trim ; centrale inertielle OFF → NAV
+  (alignement) ; bouton feu moteur 1 (cache, bouton, agent) → moteur 1 coupé ; feux, consignes ; freinage
+  automatique MAX ; transfert d'écrans ; relief ; filtres et modes EFIS ; calage ;
+- en vol : AP1 → maintien du cap présent ; bouton de cap tourné puis tiré → HDG 243 ; bouton d'altitude tourné
+  puis tiré → montée ouverte (FLCH) ; vitesse tirée et réglée ; V/S tiré et réglé → 3500 ft/min ; TRK-FPA → pente
+  en degrés convertie en vitesse verticale ; vitesse poussée → gérée ; A/THR ; AP1 désengagé.
+
+Hypothèses :
+
+| Hypothèse | Confiance |
+|---|---|
+| Les boutons poussés rendent la vitesse ou l'altitude « gérées » : la vitesse et l'altitude du plan de vol du jeu | MOYEN |
+| Le bouton feu sorti coupe l'interrupteur moteur (carburant) ; l'agent n'est utilisable qu'après | ÉLEVÉ |
+| Aérofreins 1/2 et FULL : la simulation n'a qu'une position sortie, les deux crans font la même chose | FAIBLE |
+| Automanette : manettes laissées au cran CL ; une seule poussée pour les deux moteurs (modèle de vol) | MOYEN |
+| Alignement des centrales inertielles ramené à 60 secondes (environ 7 à 10 minutes en réalité) | FAIBLE |
+| TRK affiche le cap : la télémétrie ne donne pas la dérive | FAIBLE |
+| FPA converti en vitesse verticale par la vitesse vraie | MOYEN |
+| EXPED : montée ou descente ouverte immédiate | FAIBLE |
+| Page SD automatique : ENG par défaut (au lieu de DOOR / CRUISE), APU pendant son démarrage, WHEEL train sorti | MOYEN |
+| RMP 2 : VHF 2 en simple veille, la simulation n'a qu'une radio COM utile | FAIBLE |
+| Pas de trim de direction, de transpondeur ni de sortie du train par gravité : aucune fonction de la simulation derrière | — |
+| Feu moteur : la simulation ne déclenche jamais de feu ; seul le test le montre | — |
+
+### Likasi N800 (manches classiques)
+
+Panneaux : MCP (vitesse, cap, altitude, V/S, N1, LVL CHG, HDG SEL, VOR LOC, APP, CMD A/B, A/T), EFIS, six écrans,
+panneau de démarrage (GRD/OFF/CONT/FLT), carburant, hydraulique, électricité, prélèvements, feux, pylône avec CDU,
+manettes de poussée et leviers de démarrage IDLE/CUTOFF, poignées feu, radios VHF.
+
+Fonctions testées : démarrage des deux moteurs (GRD + IDLE, air de l'APU) ; manettes par pas de 5 % ; aérofreins
+armés ; volets ; frein de parking ; trim ; poignées feu tirées (moteur et APU coupés, redémarrage refusé) ; COM et
+NAV1 ; en vol : CMD A, HDG SEL, altitude, V/S, LVL CHG et N1, A/T, déconnexion.
+
+| Hypothèse | Confiance |
+|---|---|
+| L'automanette demande le pilote automatique engagé | FAIBLE |
+| Une seule poussée pour les deux moteurs (modèle de vol) ; inversion simplifiée | MOYEN |
+| Volets : 6 crans du levier ramenés aux 5 positions de la simulation | MOYEN |
+| VOR LOC = mode approche de la simulation | FAIBLE |
+| CMD B fait la même chose que CMD A | FAIBLE |
+| Poignées feu : coupent le carburant dans la logique du cockpit seulement | MOYEN |
+| Jauges moteurs synthétiques (N1, EGT, N2, débit) issues des systèmes simplifiés | MOYEN |
+
+### Lokele 72 (biturbopropulseur) et Moineau 172
+
+Livrés et testés dans les étapes précédentes (manettes de puissance et de condition, inversion, train verrouillé
+au sol, pilote automatique, suite LX 1000 du Moineau avec PFD/MFD, disjoncteurs, sélecteur carburant, magnétos).
+Le banc d'essai ci-dessous les reprend à chaque passage.
+
+## 6. Banc d'essai
+
+```bash
+npm run dev
+```
+
+```bash
+node tools/qa/cockpits.mjs trainer,atr,n800,narrow,wide chrome
+```
+
+Le banc ouvre chaque cockpit au parking et :
+
+1. vérifie que chaque texte des cockpits a sa traduction, que les identifiants sont uniques et que chaque commande
+   a un libellé ;
+2. prend une image par vue et relève les appels de dessin, les maillages actifs, les triangles et les images/s ;
+3. trouve, pour chaque commande, une vue où la souris l'atteint ;
+4. clique chaque commande (gauche puis droit, pour la remettre en place) et note si elle a répondu (valeur,
+   affichage ou message), ainsi que toute erreur.
+
+Il écrit `tools/qa/out/cockpits/report.md` et les images à côté. Sans carte graphique (serveur), ajouter
+`bundled` à la place de `chrome` : les images/s n'ont alors pas de sens, le reste oui.
+
+Une commande « sans réponse visible » au parking n'est pas forcément inerte : un bouton de déconnexion du pilote
+automatique ne fait rien quand il n'est pas engagé, un bouton d'agent extincteur refuse tant que le bouton feu n'est
+pas sorti (il le dit alors par un message), etc. Les essais fonctionnels en vol sont décrits plus haut.
+
+## 7. Performances
+
+Chaque cockpit coûte peu d'appels de dessin, parce que les panneaux d'un même atlas forment un seul maillage, que
+les commandes répétées sont des instances et que les écrans se redessinent à leur propre rythme. Le cockpit
+entier est masqué hors des vues intérieures. Les chiffres relevés par le banc figurent dans le rapport.
+
+## 8. Limites connues
+
+- Le modèle de vol n'a qu'une poussée pour tous les moteurs : les deux manettes bougent ensemble.
+- Une seule radio COM a un effet (les contrôleurs du jeu) ; les autres radios sont réglables et affichées.
+- Les pannes ne sont pas simulées (feu moteur, perte hydraulique) : les systèmes réagissent aux interrupteurs du
+  pilote, pas à des pannes aléatoires.
+- Les chasseurs du brief 01 n'ont pas encore leur cockpit.
+
+## 9. Recommandation : grands mondes
+
+Le jeu change de repère en passant d'une ville à l'autre (`game/Earth.ts`) : l'avion reste à moins d'une centaine de
+kilomètres de l'origine du repère courant. À 100 km, un nombre flottant 32 bits (celui de la carte graphique) a un pas
+d'environ 8 mm. C'est sans effet visible pour la ville, mais c'est de l'ordre des plus fins détails d'un cockpit
+(traits des inscriptions, aiguilles), qui pourraient trembler légèrement loin du centre de la ville.
+
+Recommandation (non appliquée, à valider) : essayer l'option de rendu « grand monde » de Babylon.js
+(`useLargeWorldRendering` à la création du moteur), qui calcule l'affichage par rapport à la caméra. Elle touche tout
+le rendu du jeu : à tester sur l'ensemble des vues et des performances avant de l'activer. Confiance : FAIBLE tant que
+l'essai n'est pas fait.
