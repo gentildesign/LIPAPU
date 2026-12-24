@@ -1,4 +1,5 @@
 import { createStore } from '@/core/store';
+import { point } from '@/core/screen';
 import { approach, clamp, clamp01 } from '@/core/math';
 import { settings } from '@/settings/SettingsManager';
 import { ACTIONS, ACTION_MAP, resolveBinding, type ActionId, type Binding, type InputContext } from './bindings';
@@ -62,6 +63,10 @@ export class InputManager {
     }, { passive: true });
     this.rebuild();
     settings.subscribe(() => this.rebuild());
+    // The menus drop their key hints on a touch screen
+    const mark = () => document.documentElement.classList.toggle('touch-ui', this.ui.get().lastDevice === 'touch');
+    mark();
+    this.ui.subscribe(mark);
   }
 
   attachCanvas(c: HTMLCanvasElement) {
@@ -70,7 +75,7 @@ export class InputManager {
     c.addEventListener('pointerdown', (e) => {
       if (!this.gameplay || this.dragging) return;
       this.dragging = true;
-      this.dragId = e.pointerId; this.dragX = e.clientX; this.dragY = e.clientY;
+      this.dragId = e.pointerId; ({ x: this.dragX, y: this.dragY } = point(e));
       this.dragDist = 0;
       c.setPointerCapture(e.pointerId);
     });
@@ -79,8 +84,8 @@ export class InputManager {
       this.pointer.x = e.offsetX; this.pointer.y = e.offsetY; this.pointer.on = e.pointerType === 'mouse';
       if (!this.dragging || e.pointerId !== this.dragId) return;
       // Differences of positions: some mobile browsers report no movement for touches
-      const dx = e.clientX - this.dragX, dy = e.clientY - this.dragY;
-      this.dragX = e.clientX; this.dragY = e.clientY;
+      const p = point(e), dx = p.x - this.dragX, dy = p.y - this.dragY;
+      this.dragX = p.x; this.dragY = p.y;
       this.mouseDX += dx;
       this.mouseDY += dy;
       this.dragDist += Math.abs(dx) + Math.abs(dy);

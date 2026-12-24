@@ -1,4 +1,5 @@
 import { audio } from '@/audio/AudioManager';
+import { box } from '@/core/screen';
 import { ui } from '@/game/state';
 import { input } from '@/input/InputManager';
 
@@ -22,11 +23,11 @@ export function move(dx: number, dy: number) {
     cur.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
-  const a = cur.getBoundingClientRect();
+  const a = box(cur);
   let best: HTMLElement | null = null, bs = 1e9;
   for (const e of all) {
     if (e === cur) continue;
-    const b = e.getBoundingClientRect();
+    const b = box(e);
     // Distance between facing edges first, sideways offset second
     const ax = dx > 0 ? b.left - a.right : dx < 0 ? a.left - b.right : dy > 0 ? b.top - a.bottom : a.top - b.bottom;
     if (ax < -6) continue;

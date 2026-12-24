@@ -10,7 +10,7 @@ Simulateur d'aviation civile en 3D, qui se joue directement dans le navigateur. 
 - 15 missions de ligne, toutes ouvertes dès le départ, sans formation obligatoire
 - Vol libre : départ, arrivée, avion, livrée, heure et météo au choix sur une carte du monde
 - Radio du contrôle aérien, pilote automatique, carte de navigation
-- Clavier, souris, manette et écran tactile
+- Clavier, souris, manette et écran tactile ; sur téléphone, le jeu est toujours en paysage
 - Aucun compte, aucune clé, aucun service payant, aucune publicité
 
 **Jouer en ligne : https://ultimate-simulator.vercel.app**
@@ -97,6 +97,18 @@ Les lettres affichées dans le jeu suivent le clavier branché. Le tableau donne
 | Revenir à la piste | R | |
 | Pause | Échap | Menu |
 
+### Sur téléphone et tablette
+
+Le jeu s'affiche toujours en paysage. Sur Android, le premier toucher passe en plein écran et bloque l'écran dans ce sens. Un iPhone n'autorise pas un site à bloquer la rotation : si le téléphone est tenu droit, c'est le jeu qui se tourne, et les doigts suivent. Pour jouer sans les barres du navigateur, ajouter le jeu à l'écran d'accueil (Partager, puis Sur l'écran d'accueil) et l'ouvrir par son icône.
+
+| Où | Commandes |
+|---|---|
+| À gauche | manche |
+| À droite | manette des gaz avec son pourcentage, volets, train, aérofreins, frein de roue au sol, postcombustion sur les jets rapides |
+| En haut à droite | pilote automatique, caméra, plus de commandes, pause |
+| En bas au centre | l'action attendue à ce moment du vol, seulement quand il y en a une |
+| Rond en haut à gauche | toucher pour ouvrir la carte |
+
 Dans le cockpit, les boutons du panneau de pilote automatique, le train, les volets et la radio se cliquent à la souris.
 
 ## Trois profils de pilotage
@@ -168,7 +180,7 @@ npm run test:smoke
 
 Le dernier pilote la version finale dans Chrome, par les vrais boutons : il ouvre chaque section, lance la première mission, prépare un vol libre vers Kigali et décolle au clavier, met en pause, recharge la page, enchaîne plusieurs parties, et vérifie qu'aucun fichier ne manque et qu'aucun site extérieur n'est contacté. Avec Edge : `node tools/qa/smoke.mjs msedge`.
 
-D'autres contrôles se trouvent dans `tools/qa/` et demandent que `npm run dev` tourne : `flight.mjs` mesure le décollage, la montée et les virages de chaque avion, `missions.mjs` joue les missions de parking à parking avec un pilote d'essai, `gamepad.mjs` simule une manette, `touch.mjs` l'écran tactile, `resilience.mjs` la sauvegarde, la perte de la carte graphique, le son et une connexion instable (`save`, `context`, `audio`, `network`), `lang.mjs` la traduction, `city.mjs` photographie les villes, `ramp.mjs` les aéroports, `cams.mjs` toutes les caméras d'un avion, `perf.mjs` mesure la fluidité et `loads.mjs` le temps de chargement de chaque départ.
+D'autres contrôles se trouvent dans `tools/qa/` et demandent que `npm run dev` tourne : `flight.mjs` mesure le décollage, la montée et les virages de chaque avion, `missions.mjs` joue les missions de parking à parking avec un pilote d'essai, `gamepad.mjs` simule une manette, `touch.mjs` l'écran tactile, `phone.mjs` vérifie le paysage et la place des commandes sur six tailles de téléphone, `resilience.mjs` la sauvegarde, la perte de la carte graphique, le son et une connexion instable (`save`, `context`, `audio`, `network`), `lang.mjs` la traduction, `city.mjs` photographie les villes, `ramp.mjs` les aéroports, `cams.mjs` toutes les caméras d'un avion, `perf.mjs` mesure la fluidité et `loads.mjs` le temps de chargement de chaque départ.
 
 ## Dépannage
 

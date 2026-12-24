@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { audio } from '@/audio/AudioManager';
 import { dec, T } from '@/core/i18n';
 import { clamp } from '@/core/math';
+import { point } from '@/core/screen';
 import { useStore } from '@/core/store';
 import { game } from '@/game/Game';
 import { live, mission, radio, tel, ui } from '@/game/state';
@@ -22,7 +23,7 @@ export function Hud() {
   const on = useStore(ui, (s) => s.hud), map = useStore(ui, (s) => s.map), comms = useStore(ui, (s) => s.comms), perf = useStore(settings, (s) => s.showPerf), jet = isFighter(vehicleById(useStore(ui, (s) => s.config.vehicleId))), touch = useStore(input.ui, (s) => s.lastDevice) === 'touch', inside = useStore(ui, (s) => s.camera) === 'cockpit';
   useIdleCursor();
   return (
-    <div className={inside ? (jet ? 'hud inside jet' : 'hud inside') : 'hud'}>
+    <div className={`hud${inside ? ' inside' : ''}${inside && jet ? ' jet' : ''}${touch ? ' thumbs' : ''}`}>
       {on && <><Instruments touch={touch} /><Say touch={touch} />{!touch && <Need />}</>}
       <Subtitles />
       {touch && !map && <Touch />}
@@ -60,22 +61,21 @@ function Instruments({ touch }: { touch: boolean }) {
       const k = touch ? clamp(Math.min(w / 1000, h / 470), 0.62, 1.25) : clamp(Math.min(w / 1500, h / 860), 0.62, 1.5), W = w / k, H = h / k, S = settings.get(), metric = S.units === 'metric', cam = ui.get().camera, inside = cam === 'cockpit' && !touch, quiet = inside || cam === 'cabin';
       c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
       c.clearRect(0, 0, W, H);
-      const r = touch ? 56 : 84, m = r + 6, mx = (touch ? 16 + sl / k : clamp(W * 0.026, 24, 46)) + m, my = touch ? 14 + st / k + m : H - m - 34, z = touch ? 0.74 : 1, bx = touch ? mx + m + 26 : W - mx + m - 304, by = touch ? 14 + st / k + 22 : H - 206;
-      D.corners(c, W, H, touch ? [[mx + 170, my - 40, 330]] : [[mx + 60, my, 340], ...(quiet ? [] : [[W, H, 440] as [number, number, number]])]);
+      const r = touch ? 56 : 84, m = r + 6, mx = (touch ? 16 + sl / k : clamp(W * 0.026, 24, 46)) + m, my = touch ? 14 + st / k + m : H - m - 34, bx = W - mx + m - 304, by = H - 206;
+      if (touch) D.scrim(c, W, 170); else D.corners(c, [[mx + 60, my, 340], ...(quiet ? [] : [[W, H, 440] as [number, number, number]])]);
       D.target(c, W, H, metric);
       if (inside && ses.jet) D.glass(c, W, H, metric, game.stage!.camera.fov);
       minimap(c, mx, my, r, dt);
       D.progress(c, mx, my, r + 7);
       D.place(c, touch ? 16 + sl / k + 4 : mx + m + 18, touch ? my + m + 24 : my + 6, metric, touch);
-      if (!quiet) {
+      if (touch) { if (!quiet) D.strip(c, W / 2, 10 + st / k, ses.spec, metric); } else if (!quiet) {
         // In the cockpit the real instruments do the job
         c.save();
         c.translate(bx, by);
-        c.scale(z, z);
         D.flight(c, ses.spec, metric);
         c.restore();
       }
-      D.warning(c, W, H);
+      D.warning(c, W, H * (touch ? 0.42 : 0.27));
       if (live.hover && inside) label(c, live.hover, input.pointer.x / k + 16, input.pointer.y / k - 14, W);
       if (S.mouseYoke && !touch && !inside) yoke(c, W / 2, H / 2);
     };
@@ -173,16 +173,16 @@ function FullMap() {
     };
     f();
     const zoom = (k: number) => { v.km *= k; limitView(v, 0.8, 9000); }, wheel = (e: WheelEvent) => { e.preventDefault(); zoom(1 + Math.sign(e.deltaY) * 0.18); };
-    const down = (e: globalThis.PointerEvent) => { el.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
+    const down = (e: globalThis.PointerEvent) => { el.setPointerCapture(e.pointerId); P.set(e.pointerId, point(e)); };
     const move = (e: globalThis.PointerEvent) => {
       const p = P.get(e.pointerId);
       if (!p) return;
-      const o = [...P.entries()].find(([k]) => k !== e.pointerId)?.[1], w = el.clientWidth, h = el.clientHeight;
-      if (o) zoom(clamp(Math.hypot(p.x - o.x, p.y - o.y) / Math.max(20, Math.hypot(e.clientX - o.x, e.clientY - o.y)), 0.8, 1.25));
-      const m = project(v, w, h).ll(w / 2 - (e.clientX - p.x) / P.size, h / 2 - (e.clientY - p.y) / P.size);
+      const q = point(e), o = [...P.entries()].find(([k]) => k !== e.pointerId)?.[1], w = el.clientWidth, h = el.clientHeight;
+      if (o) zoom(clamp(Math.hypot(p.x - o.x, p.y - o.y) / Math.max(20, Math.hypot(q.x - o.x, q.y - o.y)), 0.8, 1.25));
+      const m = project(v, w, h).ll(w / 2 - (q.x - p.x) / P.size, h / 2 - (q.y - p.y) / P.size);
       v.follow = false; v.lat = m.lat; v.lon = m.lon;
       limitView(v, 0.8, 9000);
-      p.x = e.clientX; p.y = e.clientY;
+      P.set(e.pointerId, q);
     };
     const up = (e: globalThis.PointerEvent) => { P.delete(e.pointerId); };
     el.addEventListener('wheel', wheel, { passive: false });

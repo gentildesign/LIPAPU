@@ -5,7 +5,7 @@ const [cfg, ...steps] = process.argv.slice(2);
 const { browser, page, logs, errors, shot } = await open({ url: process.env.URL ?? 'http://localhost:5173/', width: +(process.env.W ?? 1600), height: +(process.env.H ?? 900), settings: { quality: process.env.Q ?? 'high', adaptive: false, assist: process.env.ASSIST ?? 'beginner' } });
 const state = () => page.evaluate(() => {
   const { tel, live, ui, mission, game } = window.__SIM__, r = (x) => +(+x).toFixed(1), st = game.stage;
-  return JSON.stringify({ scr: ui.get().screen, err: ui.get().error, x: r(tel.x), y: r(tel.y), z: r(tel.z), h: r(tel.heading * 57.3), kt: r(tel.ias * 1.944), kmh: r(tel.speed * 3.6), agl: r(tel.agl), vs: r(tel.verticalSpeed), thr: r(tel.throttle), gear: tel.gearName, pax: tel.passengers, road: tel.roadName, dist: tel.district, step: mission.get().step + '/' + mission.get().steps + ' ' + mission.get().text, warn: live.warn, score: live.score, cars: live.traffic.length, fps: game.engine ? r(game.engine.getFps()) : 0, meshes: st?.scene.getActiveMeshes().length, cpu: r(live.frame) });
+  return JSON.stringify({ scr: ui.get().screen, err: ui.get().error, x: r(tel.x), y: r(tel.y), z: r(tel.z), h: r(tel.heading * 57.3), kt: r(tel.ias * 1.944), kmh: r(tel.speed * 3.6), agl: r(tel.agl), vs: r(tel.verticalSpeed), thr: r(tel.throttle), gear: tel.gearName, pax: tel.passengers, road: tel.roadName, dist: tel.district, step: mission.get().step + '/' + mission.get().steps + ' ' + mission.get().text, warn: live.warn, score: live.score, fps: game.engine ? r(game.engine.getFps()) : 0, meshes: st?.scene.getActiveMeshes().length, cpu: r(live.frame) });
 });
 try {
   await page.waitForFunction(() => window.__SIM__?.ui.get().screen === 'menu', null, { timeout: 20000 });
