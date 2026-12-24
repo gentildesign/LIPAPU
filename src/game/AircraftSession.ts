@@ -847,6 +847,8 @@ export class AircraftSession extends Session {
         approach: () => this.arm(),
         managed: () => this.managed(),
       },
+      // Direct to a later fix: the tracker only ever moves forwards, as when a fix is passed
+      route: { direct: (i) => { const tr = this.track, F = this.route?.fixes; if (!tr || !F || i <= tr.leg || i >= F.length) return false; tr.leg = i; return true; } },
       com: {
         tuned: () => this.atc?.tuned.mhz ?? 0,
         tune: (mhz) => { const st = this.atc?.stations.find((q) => Math.abs(q.mhz - mhz) < 0.003); if (st) this.tuneTo(st); return !!st; },

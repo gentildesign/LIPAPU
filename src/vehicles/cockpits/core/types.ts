@@ -36,6 +36,8 @@ export interface CockpitBus {
     /** Back to the route and the planned altitude and speed. */
     managed(): void;
   };
+  /** Flight plan: fly direct to a later fix of the route (index in the route); false when it cannot. */
+  route: { direct(i: number): boolean };
   /** COM radio: the frequency the controllers are heard on; tuning one of their frequencies switches to them. */
   com: { tuned(): number; tune(mhz: number): boolean };
   /** Feedback sounds and short messages. */

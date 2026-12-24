@@ -78,7 +78,7 @@ const LIGHTS = ['lt.nav', 'lt.beacon', 'lt.strobe', 'lt.landL', 'lt.landR', 'lt.
 /** Switch positions of a ready aircraft (before engine start) and of a flying one, per family. */
 const READY: Record<Family, Sw> = {
   piston: { bat: 1, alt: 1, stbyBat: 1, avn1: 1, avn2: 1, mag: 3, mix: 1, fuelSel: 1, fuelShut: 0, fuelPump: 0, pitot: 0, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.land': 0, 'lt.taxi': 0, 'dim.panel': 0.6, 'dim.stby': 0.6, 'dim.ped': 0.5, 'dim.glare': 0.3, 'dim.avn': 1, 'lt.cabin': 0 },
-  atr: { bat: 1, dcgen1: 1, dcgen2: 1, acwgen1: 1, acwgen2: 1, extpwr: 1, pump1: 1, pump2: 1, xfeed: 0, startSel: 0, cl1: 0, cl2: 0, hydBlue: 1, hydGreen: 1, hydAux: 0, bleed1: 1, bleed2: 1, pack1: 1, pack2: 1, probes1: 1, probes2: 1, wshL: 1, wshR: 1, seatbelt: 1, nosmoke: 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.landL': 0, 'lt.landR': 0, 'lt.taxi': 0, 'lt.logo': 1, 'lt.wing': 0, 'lt.dome': 1, 'lt.storm': 0, 'dim.panel': 0.6, 'dim.flood': 0.3, ann: 1, park: 1 },
+  atr: { bat: 1, dcgen1: 1, dcgen2: 1, acwgen1: 1, acwgen2: 1, extpwr: 1, pump1: 1, pump2: 1, xfeed: 0, startSel: 0, cl1: 0, cl2: 0, hydBlue: 1, hydGreen: 1, hydAux: 0, hydXfeed: 0, bleed1: 1, bleed2: 1, pack1: 1, pack2: 1, xvalve: 0, probes1: 1, probes2: 1, wshL: 1, wshR: 1, deiceAF: 0, deiceEng1: 0, deiceEng2: 0, fireH1: 0, fireH2: 0, pwrMgt: 0, emerExit: 1, seatbelt: 1, nosmoke: 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.landL': 0, 'lt.landR': 0, 'lt.taxi': 0, 'lt.logo': 1, 'lt.wing': 0, 'lt.dome': 1, 'lt.storm': 0, 'dim.panel': 0.6, 'dim.flood': 0.3, ann: 1, park: 1 },
   airbus: { bat1: 1, bat2: 1, gen1: 1, gen2: 1, apuGen: 1, extPwr: 0, apuMaster: 1, apuStart: 1, apuBleed: 1, pumpL1: 1, pumpL2: 1, pumpC1: 1, pumpC2: 1, pumpR1: 1, pumpR2: 1, xfeed: 0, hydG: 1, hydY: 1, hydB: 1, ptu: 1, bleed1: 1, bleed2: 1, pack1: 1, pack2: 1, xbleed: 1, wingAI: 0, engAI1: 0, engAI2: 0, probeHeat: 0, seatbelt: 1, nosmoke: 1, emerExit: 1, master1: 0, master2: 0, engMode: 1, 'lt.strobe': 1, 'lt.beacon': 0, 'lt.wing': 0, 'lt.navlogo': 1, 'lt.turnoff': 0, 'lt.landL': 0, 'lt.landR': 0, 'lt.nose': 0, 'lt.dome': 1, ann: 1, 'dim.ovhd': 0.6, 'dim.mainInteg': 0.6, 'dim.mainFlood': 0.2, 'dim.pedFlood': 0.2, abrk: 0, park: 1 },
   boeing: { bat: 1, stbyPwr: 1, grdPwr: 0, gen1: 1, gen2: 1, apuGen1: 1, apuGen2: 1, apu: 1, apuBleed: 1, pumpFL: 1, pumpAL: 1, pumpFR: 1, pumpAR: 1, pumpCL: 0, pumpCR: 0, xfeed: 0, hydE1: 1, hydE2: 1, hydX1: 1, hydX2: 1, bleed1: 1, bleed2: 1, packL: 1, packR: 1, isol: 1, probeA: 0, probeB: 0, wheatL1: 1, wheatL2: 1, wheatR1: 1, wheatR2: 1, wingAI: 0, engAI1: 0, engAI2: 0, start1: 1, start2: 1, ignSel: 0, lever1: 0, lever2: 0, seatbelt: 2, nosmoke: 2, emerExit: 1, 'lt.landL': 0, 'lt.landR': 0, 'lt.turnoff': 0, 'lt.taxi': 0, 'lt.logo': 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.wing': 0, 'lt.dome': 1, 'dim.panel': 0.6, 'dim.flood': 0.2, abrk: 1, park: 1 },
   fighter: { bat: 1, gen: 1, jfs: 0, engMaster: 1, throttleOff: 1, ign: 1, fuelMaster: 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.land': 0, 'lt.taxi': 0, 'dim.panel': 0.6, 'dim.flood': 0.2, 'dim.hud': 0.9, park: 1, seatArm: 0, canopy: 0, hookUp: 0 },
@@ -312,6 +312,8 @@ export class AircraftSystems {
       const acw = run.some(Boolean);
       want[0] = acw && s.hydBlue > 0 ? 1 : 0;
       want[1] = (acw && s.hydGreen > 0) || (s.hydAux > 0 && this.dcV > 22) ? 1 : 0;
+      // Cross feed valve open: the two systems share the pressure of either one
+      if (s.hydXfeed > 0) want[0] = want[1] = Math.max(want[0], want[1]);
       want[2] = Math.max(want[0], want[1]);
     } else want[0] = want[1] = want[2] = run.some(Boolean) ? 1 : 0;
     for (let i = 0; i < 3; i++) this.hyd[i] = damp(this.hyd[i], want[i], want[i] > this.hyd[i] ? 1.5 : 0.25, dt);
@@ -328,12 +330,12 @@ export class AircraftSystems {
       crank = s.mag === 4 && dc;
       cut = s.mag === 0 || s.mix < 0.08;
     } else if (f === 'atr') {
-      const cl = k === 1 ? s.cl1 : s.cl2;
-      fuelOn = cl > 0 && (k === 1 ? s.pump1 : s.pump2) + s.xfeed > 0 || (cl > 0 && sim.altitude < 4500);
+      const cl = k === 1 ? s.cl1 : s.cl2, fire = this.get('fireH' + k) > 0;
+      fuelOn = !fire && (cl > 0 && (k === 1 ? s.pump1 : s.pump2) + s.xfeed > 0 || (cl > 0 && sim.altitude < 4500));
       const pb = this.get('start' + k) > 0, sel = s.startSel;
       crank = pb && sel > 0 && dc;
       ign = sel > 0 && sel < 4;
-      cut = cl === 0;
+      cut = cl === 0 || fire;
       if (running || cl === 0 && !crank) this.sw['start' + k] = 0;
     } else if (f === 'airbus') {
       const master = k === 1 ? s.master1 : s.master2;
@@ -400,7 +402,7 @@ export class AircraftSystems {
   private restore(i: number) {
     const s = this.sw, k = i + 1, f = this.family;
     if (f === 'piston') { if (s.mag === 0) s.mag = 3; if (s.mix < 0.08) s.mix = 1; s.fuelShut = 0; if (this.tank[0] <= 0.05 && s.fuelSel === 0) s.fuelSel = 1; if (this.tank[1] <= 0.05 && s.fuelSel === 2) s.fuelSel = 1; }
-    if (f === 'atr') { if (!s['cl' + k]) s['cl' + k] = 2; s['pump' + k] = 1; }
+    if (f === 'atr') { if (!s['cl' + k]) s['cl' + k] = 2; s['pump' + k] = 1; s['fireH' + k] = 0; }
     if (f === 'airbus') s['master' + k] = 1;
     if (f === 'boeing') s['lever' + k] = 1;
     if (f === 'fighter') { s.throttleOff = 0; s.fuelMaster = 1; s.engMaster = 1; }
@@ -436,8 +438,21 @@ export class AircraftSystems {
         add('bleed' + i, `BLEED ${i} OFF`, 1, powered && this.get('bleed' + i) === 0);
         add('probe' + i, `PROBES HTG ${i}`, 2, powered && this.get('probes' + i) === 0);
       }
+      for (let i = 1; i <= this.n; i++) {
+        add('acw' + i, `ACW GEN ${i}`, 2, powered && run[i - 1] && this.get('acwgen' + i) === 0);
+        add('pack' + i, `PACK ${i} OFF`, 1, powered && this.get('pack' + i) === 0);
+        add('fire' + i, `ENG ${i} FIRE HANDLE PULLED`, 2, powered && this.get('fireH' + i) > 0);
+        add('edi' + i, `ENG ${i} DE ICING`, 0, powered && this.get('deiceEng' + i) > 0);
+      }
       add('hyd', 'HYD LO PR', 2, powered && air && this.hyd[0] < 0.5 && this.hyd[1] < 0.5);
       add('park', 'PARKING BRAKE', 1, powered && sim.parkingBrake);
+      add('wsh', 'WINDSHIELD HTG OFF', 1, powered && s.wshL + s.wshR < 2);
+      add('aai', 'AIRFRAME DE ICING', 0, powered && s.deiceAF > 0);
+      add('xv', 'X VALVE OPEN', 0, powered && s.xvalve > 0);
+      add('xf', 'FUEL X FEED', 0, powered && s.xfeed > 0);
+      add('aux', 'AUX HYD PUMP', 0, powered && s.hydAux > 0);
+      add('hx', 'HYD X FEED', 0, powered && s.hydXfeed > 0);
+      add('emer', 'EMER EXIT LT OFF', 1, powered && s.emerExit === 0);
     } else if (f === 'airbus') {
       for (let i = 1; i <= this.n; i++) {
         add('gen' + i, `ELEC GEN ${i} FAULT`, 2, powered && air && (!run[i - 1] || this.get('gen' + i) === 0));
