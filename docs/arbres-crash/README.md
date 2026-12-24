@@ -70,6 +70,7 @@ Aucune victime n'est montrée. Le modèle de vol ne change pas : seule l'image c
 | `src/world/Buildings.ts` | `destroy()` : retire un bâtiment, reconstruit son îlot sans lui et le garde détruit |
 | `src/physics/Physics.ts` | `drop()` : retire l'obstacle d'un bâtiment détruit |
 | `src/game/AircraftSession.ts` | déclenche l'explosion et l'effondrement, caméra sur le lieu, avion réaffiché à la reprise |
+| `src/game/Session.ts` | crochet `aim()` : une session peut retenir la cible de la caméra (ici sur le lieu de l'explosion) |
 
 ## 4. Vérifications et coût
 
