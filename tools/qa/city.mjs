@@ -25,13 +25,15 @@ export const VIEWS = {
   kin3dnear: [['soldat', 16, 190, 5, 4], ['victoire', 30, 200, 12, 12], ['equity', 60, 15, 8, 20], ['sozacom', 70, 175, 10, 25], ['mall', 55, 250, 6, 9], ['cfk', 150, 120, 30, 25], ['aba', 70, 180, 12, 4]],
   bd30near: [['@-4.30640,15.29790', 30, 200, 4, 5]],
   bd30: [['@-4.30580,15.30140', 45, 150, 6, 3], ['@-4.30695,15.29583', 60, 300, 8, 3], ['@-4.30509,15.30437', 220, 200, 60, 3]],
+  // Roofs of ordinary houses from a low circuit: waiting columns, satellite dishes, tanks
+  toits: [['@-4.3220,15.2960', 30, 200, 22, 0], ['@-4.3075,15.2990', 40, 200, 30, 5], ['@-4.3160,15.3180', 25, 140, 16, 0]],
   gombe: [['pullman', 620, 40, 190, 40], ['poste', 520, 200, 160, 20], ['gare', 460, 230, 140, 15], ['palais', 620, 30, 190, 15], ['martyrs', 620, 140, 240, 10], ['cathedrale', 420, 200, 130, 15]],
 };
 if (process.argv[1]?.endsWith('city.mjs')) {
   const [name, list, time = 'afternoon', weather = 'clear'] = process.argv.slice(2), ids = list.split(','), W = +(process.env.W ?? 800), H = Math.round(W * 0.5625), cells = [], bad = [];
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (id) => {
-    const c = ['brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const c = ['brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[id] = [];
     try {
       await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });

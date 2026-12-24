@@ -88,6 +88,43 @@ export function earclip(p: number[]): number[] {
 export interface SignSink { p: number[]; n: number[]; uv: number[]; i: number[] }
 
 const DARK: Rgb = { r: 0.02, g: 0.02, b: 0.024 }, METAL: Rgb = { r: 0.42, g: 0.44, b: 0.45 }, POTS: Rgb = { r: 0.36, g: 0.17, b: 0.1 };
+const RUST: Rgb = { r: 0.2, g: 0.11, b: 0.07 }, DISH: Rgb = { r: 0.78, g: 0.79, b: 0.78 };
+
+/**
+ * Columns of an upper floor not built yet, with their reinforcing bars waiting above: a common sight on the flat
+ * roofs of Kinshasa, where a house grows a floor at a time. Columns about 5 m apart around the edge, one bundle
+ * of bars on each.
+ */
+function waiting(W: Writer, F: Frame, hw: number, hd: number, y: number, seed: number, c: Rgb) {
+  const nu = Math.max(1, Math.round(hw / 2.5)), nv = Math.max(1, Math.round(hd / 2.5));
+  let k = 0;
+  for (let i = 0; i <= nu; i++)
+    for (let j = 0; j <= nv; j++) {
+      if ((i > 0 && i < nu && j > 0 && j < nv) || k > 11) continue;
+      const u = -hw + 0.2 + (i * (2 * hw - 0.4)) / nu, v = -hd + 0.2 + (j * (2 * hd - 0.4)) / nv, h = 0.25 + hash1(seed * 1e5 + k++ * 13) * 1.1;
+      box(W, F, u, v, 0.14, 0.14, y, h, seed, c);
+      block(W, F, u, v, 0.04, 0.04, y + h, y + h + 0.75, y + h, 9, seed, RUST);
+    }
+}
+
+/** Waiting columns on low flat roofs and satellite dishes, each in the share its quarter gives. */
+function roofFurniture(W: Writer, F: Frame, b: BuildingRec, hw: number, hd: number, top: number, seed: number, st: number, r1: number, quarter: Quarter) {
+  const r5 = hash1(seed * 11e6 + 17), r6 = hash1(seed * 13e6 + 19);
+  if (b.lv <= 3 && st <= 2 && hw > 2.4 && hd > 2.4 && hw < 12 && hd < 12 && r5 < quarter.rebar) waiting(W, F, hw, hd, top, seed, pick(quarter.slabs, r1));
+  if (b.lv <= 6 && hw > 2 && hd > 2 && r6 < quarter.dishes) dish(W, F, -hw * 0.55, -hd * 0.5, top, seed);
+}
+
+/**
+ * Satellite dish on a short mast. Seen from Kinshasa the geostationary arc is high in the northern sky, so the dish
+ * faces north and looks up steeply. Both sides are drawn.
+ */
+function dish(W: Writer, F: Frame, u: number, v: number, y: number, seed: number) {
+  box(W, F, u, v, 0.035, 0.035, y, 0.95, seed, METAL);
+  const r = 0.4 + hash1(seed * 5e5 + 3) * 0.25, t = 0.75, c = F.P(u, y + 1.05, v), e2 = [0, Math.sin(t), -Math.cos(t)];
+  const P = Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2, x = Math.cos(a) * r, w = Math.sin(a) * r; return [c[0] + x, c[1] + w * e2[1], c[2] + w * e2[2]] as P3; });
+  const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (const q of [[P[0], P[1], P[2], P[3]], [P[0], P[3], P[4], P[5]]]) { W.quad(q, 9, seed, DISH, uv); W.quad([...q].reverse(), 9, seed, DISH, uv); }
+}
 const GATES: Rgb[] = [{ r: 0.02, g: 0.045, b: 0.1 }, { r: 0.09, g: 0.02, b: 0.015 }, { r: 0.02, g: 0.07, b: 0.03 }, { r: 0.05, g: 0.05, b: 0.05 }];
 
 /** Local frame of a footprint: u along its width, v along its depth. */
@@ -166,6 +203,10 @@ export function emitBuilding(W: Writer, S: SignSink, b: BuildingRec, h: Ground, 
     const t = earclip(p);
     for (let i = 0; i < t.length; i += 3) W.i.push(id[t[i]], id[t[i + 1]], id[t[i + 2]]);
     if (b.lv >= 4) { box(W, F, 0, 0, Math.min(4, hw * 0.4), Math.min(3, hd * 0.4), top, 2.6, seed, wc); if (r2 > 0.4) box(W, F, hw * 0.35, 0, 1.1, 0.8, top, 1.3, seed, METAL); }
+    // Waiting columns and dishes only where the footprint nearly fills its rectangle, so nothing stands in the air
+    let A = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
+    if (!sheet && Math.abs(A) / 2 > b.w * b.d * 0.88) roofFurniture(W, F, b, hw, hd, top, seed, st, r1, quarter);
     return;
   }
 
@@ -205,6 +246,7 @@ export function emitBuilding(W: Writer, S: SignSink, b: BuildingRec, h: Ground, 
     } else lid(W, F, 0, 0, hw - 0.02, hd - 0.02, top, 21, seed, rc);
     if (b.lv >= 5) { box(W, F, hw * 0.2, 0, Math.min(5, hw * 0.35), Math.min(3.5, hd * 0.45), top, 2.6, seed, wc); for (let k = 0; k < 3; k++) if (hash1(seed * 1e6 + k * 5) > 0.35) box(W, F, -hw * (0.25 + k * 0.2), hd * (k % 2 ? 0.4 : -0.4), 0.9, 0.7, top, 1.2, seed, METAL); }
     else if (r2 < quarter.tanks + 0.2) { const y = top + (quarter.tanks > 0.3 ? 1.6 : 0); if (y > top) block(W, F, hw * 0.5, hd * 0.3, 0.5, 0.5, top, y, top, 9, seed, wc); box(W, F, hw * 0.5, hd * 0.3, 0.75, 0.75, y, 1.5, seed, DARK); }
+    roofFurniture(W, F, b, hw, hd, top, seed, st, r1, quarter);
     if (st === 1 && b.lv >= 2 && b.w > 6) for (let f = 1; f < b.lv; f++) for (const s of [-1, 1]) balcony(W, F, s, b.w * 0.82, hd, base + f * 3.1, seed, wc, r3 > 0.55 ? 3 : 1);
   }
 
