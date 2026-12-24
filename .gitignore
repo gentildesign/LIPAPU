@@ -1,0 +1,14 @@
+node_modules/
+dist/
+
+# Données brutes téléchargées et résultats des tests : plusieurs Go, à régénérer avec les outils
+tools/cache/
+tools/qa/out/
+
+# Réglages privés
+.env
+.env.*
+!.env.example
+.vercel/
+
+*.log

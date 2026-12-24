@@ -1,0 +1,51 @@
+// Contact sheet of the cities, three browsers at a time: node tools/qa/city.mjs <out name> paris,addis [time] [weather]
+// Each city has its own list of views: landmark id (or x,z), distance, azimuth in degrees (camera seen from the target), camera height, height looked at.
+import path from 'node:path';
+import sharp from 'sharp';
+import { open, OUT, sleep } from './browser.mjs';
+export const VIEWS = {
+  // Kinshasa district by district; "@lat,lon" instead of a landmark
+  quartiers: [['@-4.3445,15.3045', 420, 160, 170, 5], ['@-4.3885,15.3400', 420, 200, 150, 5], ['@-4.3290,15.2720', 460, 220, 150, 10], ['@-4.3650,15.2480', 560, 200, 190, 10], ['@-4.4150,15.3900', 480, 160, 180, 5], ['@-4.3245,15.3190', 420, 210, 130, 10]],
+  // At eye level or just above the roofs
+  rues: [['@-4.3075,15.2990', 90, 200, 16, 8], ['@-4.3035,15.3085', 110, 120, 20, 14], ['@-4.3290,15.3080', 60, 200, 9, 3], ['@-4.3880,15.3400', 55, 150, 8, 3], ['@-4.3700,15.3440', 80, 40, 12, 4], ['@-4.3380,15.2750', 60, 100, 9, 3]],
+  hautes: [['@-4.3080,15.2960', 190, 160, 60, 10], ['@-4.3330,15.3150', 170, 200, 70, 3], ['@-4.3480,15.3000', 170, 30, 70, 3], ['@-4.3260,15.3420', 260, 120, 90, 5], ['@-4.3230,15.2450', 220, 200, 80, 5], ['@-4.4150,15.3900', 170, 160, 70, 3]],
+  fleuve: [['@-4.3030,15.3000', 1700, 20, 210, 40], ['@-4.3105,15.2930', 320, 250, 60, 25], ['@-4.3000,15.3200', 520, 340, 130, 10], ['echangeur', 900, 200, 230, 90], ['@-4.3700,15.3440', 600, 310, 150, 10], ['@-4.3075,15.2990', 150, 110, 14, 12]],
+  pistes: [['@-4.3265,15.3275', 1500, 195, 420, 0], ['@-4.3245,15.3240', 420, 170, 80, 5], ['@-4.3857,15.4446', 2600, 330, 700, 0], ['@-4.3900,15.4470', 520, 330, 90, 8], ['@-4.3265,15.3275', 420, 80, 70, 5], ['@-4.3870,15.4410', 380, 20, 60, 8]],
+  paris: [['eiffel', 900, 150, 260, 130], ['triomphe', 420, 115, 150, 20], ['louvre', 600, 200, 190, 10], ['arche', 700, 285, 210, 70], ['notredame', 420, 160, 130, 25], ['sacrecoeur', 520, 175, 170, 40]],
+  addis: [['cbe', 900, 200, 240, 100], ['au', 520, 210, 170, 40], ['adwa', 700, 150, 220, 10], ['cbe', 4200, 170, 700, 60]],
+  kigali: [['kcc', 520, 160, 150, 20], ['kct', 620, 200, 230, 40], ['arena', 700, 120, 210, 10], ['kct', 3600, 120, 620, 60]],
+  nairobi: [['kicc', 620, 130, 210, 60], ['britam', 700, 200, 230, 90], ['kicc', 3600, 170, 560, 60], ['gtc', 800, 20, 250, 90]],
+  brazza: [['nabemba', 620, 150, 190, 60], ['sainteanne', 260, 230, 90, 24], ['jumelles', 700, 120, 190, 60], ['congres', 420, 60, 130, 12]],
+  lubumbashi: [['terril', 900, 40, 220, 40], ['cathedrale', 280, 150, 90, 15], ['mazembe', 420, 40, 140, 8]],
+  goma: [['chukudu', 260, 200, 70, 6], ['cathedrale', 1800, 180, 420, 200], ['unite', 700, 200, 230, 10]],
+  mbujimayi: [['cathedrale', 260, 100, 90, 14], ['bonzola', 620, 200, 210, 6]],
+  matadi: [['pont', 900, 80, 240, 60], ['port', 700, 330, 210, 10], ['cathedrale', 420, 330, 160, 15]],
+  gombe: [['pullman', 620, 40, 190, 40], ['poste', 520, 200, 160, 20], ['gare', 460, 230, 140, 15], ['palais', 620, 30, 190, 15], ['martyrs', 620, 140, 240, 10], ['cathedrale', 420, 200, 130, 15]],
+};
+if (process.argv[1]?.endsWith('city.mjs')) {
+  const [name, list, time = 'afternoon', weather = 'clear'] = process.argv.slice(2), ids = list.split(','), W = +(process.env.W ?? 800), H = Math.round(W * 0.5625), cells = [], bad = [];
+  const cols = 3, queue = ids.map((id) => id), done = {};
+  const one = async (id) => {
+    const c = ['brazza', 'gombe', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    done[id] = [];
+    try {
+      await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });
+      for (const v of VIEWS[id]) {
+        const ok = await page.evaluate((v) => { const S = window.__SIM__, at = v[0][0] === '@' ? v[0].slice(1).split(',').map(Number) : null, m = at ? { x: (at[1] - 15.33) * 111319.5 * Math.cos((4.345 * Math.PI) / 180), z: (at[0] + 4.345) * 110574 } : S.world.landmarks.find((l) => l.id === v[0]) ?? (S.world[v[0]]?.x ? S.world[v[0]] : null); if (!m) return S.world.landmarks.map((l) => l.id).join(' '); const a = (v[2] * Math.PI) / 180, g = Math.max(0, S.earth.ground(m.x, m.z)), c = S.cam; c.x = m.x + Math.sin(a) * v[1]; c.z = m.z + Math.cos(a) * v[1]; c.y = Math.max(g + v[3], S.earth.ground(c.x, c.z) + 12); c.h = a + Math.PI; c.p = Math.atan2(c.y - g - v[4], v[1]); c.fov = 0.85; return ''; }, v);
+        if (ok) { bad.push(`${id}: no ${v[0]} in ${ok}`); continue; }
+        await sleep(400);
+        await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: 12000 }).catch(() => 0);
+        await sleep(+(process.env.WAIT ?? 900));
+        done[id].push(await page.screenshot({ type: 'jpeg', quality: 88 }));
+      }
+    } catch (e) { bad.push(id + ': ' + e.message.slice(0, 200)); }
+    for (const e of new Set(errors)) if (!/ERR_ABORTED|404/.test(e)) bad.push(id + ': ' + e.slice(0, 300));
+    await browser.close();
+  };
+  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => { for (let q; (q = queue.shift()); ) await one(q); }));
+  let row = 0;
+  for (const id of ids) { done[id].forEach((b, i) => cells.push({ input: b, left: (i % cols) * W, top: (row + Math.floor(i / cols)) * H })); row += Math.ceil(done[id].length / cols); }
+  await sharp({ create: { width: cols * W, height: Math.max(1, row) * H, channels: 3, background: '#111' } }).composite(cells).jpeg({ quality: 84 }).toFile(path.join(OUT, name + '.jpg'));
+  console.log(name, cells.length, 'images', bad.length ? '\n' + bad.join('\n') : 'no error');
+  process.exit(0);
+}

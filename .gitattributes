@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# Cartes et images : ne jamais convertir les fins de ligne
+public/data/** -text
+*.dat binary
+*.webp binary
+*.jpg binary
+*.png binary

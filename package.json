@@ -1,0 +1,37 @@
+{
+  "name": "ultimate-simulator",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Ultimate Simulator: World in Motion - browser-based civil aviation simulator, from Kinshasa to Paris and Nairobi.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "data": "node tools/download-pbf.mjs && node tools/download-pbf.mjs brazzaville && node tools/extract-osm.mjs && node tools/extract-osm.mjs brazzaville && node tools/fetch-dem.mjs && node tools/build-kinshasa.mjs && node tools/smooth-roads.mjs",
+    "textures": "node tools/fetch-textures.mjs",
+    "test:smoke": "node tools/qa/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/b612": "^5.3.1",
+    "@fontsource/sofia-sans-extra-condensed": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
