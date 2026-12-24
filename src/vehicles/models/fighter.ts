@@ -60,6 +60,9 @@ export class FighterModel implements VehicleModel {
   readonly root: TransformNode;
   readonly eye: V3;
   readonly eyePitch = 0.17;
+  readonly eyeYaw = 0;
+  readonly eyeFov = 1;
+  readonly interactive = null;
   readonly size: number;
   private b: ModelBuilder;
   private surf: Record<string, TransformNode> = {};

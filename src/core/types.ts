@@ -78,6 +78,8 @@ export interface Telemetry {
   assist: AssistLevel;
   flightMode: string;
   lights: boolean;
+  /** Exterior lights one by one, when the aircraft has an interactive cockpit; otherwise `lights` drives them all. */
+  lamps?: { nav: boolean; beacon: boolean; strobe: boolean; landing: boolean; taxi: boolean; logo: boolean; wing: boolean; turnoff: boolean };
   /** Fuel on board and capacity in kg, flow in kg/h. */
   fuel: number;
   fuelMax: number;

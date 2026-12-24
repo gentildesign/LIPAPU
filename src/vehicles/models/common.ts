@@ -1,4 +1,5 @@
 import type { Scene } from '@babylonjs/core/scene';
+import type { CockpitApi } from '../cockpits/core/types';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -20,6 +21,11 @@ export interface VehicleModel {
   readonly eye: V3;
   /** Default look direction pitch in the cockpit. */
   readonly eyePitch: number;
+  /** Seat view of an interactive cockpit: yaw and field of view factor. */
+  readonly eyeYaw?: number;
+  readonly eyeFov?: number;
+  /** Interactive cockpit, when the aircraft has one. */
+  readonly interactive?: CockpitApi | null;
   /** Bounding length used by the chase camera. */
   readonly size: number;
   /** Tip of the right wing, where vapour forms. */

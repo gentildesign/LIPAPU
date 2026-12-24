@@ -154,7 +154,7 @@ export abstract class Session {
     this.stat.time += dt;
     live.time = this.time;
     if (input.pressed('camera')) { this.rig.next(); audio.play('switch'); }
-    VIEWS.forEach((m, i) => { if (input.pressed(`view${i + 1}` as ActionId) && this.rig.modes.includes(m)) { this.rig.setMode(m); audio.play('switch'); } });
+    VIEWS.forEach((m, i) => { if (input.pressed(`view${i + 1}` as ActionId) && this.rig.modes.includes(m)) { if (m !== this.rig.mode || !this.seat()) this.rig.setMode(m); audio.play('switch'); } });
     if (input.pressed('hud')) ui.set((s) => ({ hud: !s.hud }));
     if (input.pressed('map')) ui.set((s) => ({ map: !s.map }));
     this.simulate(dt);
@@ -172,6 +172,10 @@ export abstract class Session {
     if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = 0; this.conclude(); } }
   }
 
+  /** The cockpit view key pressed again: next seat or instrument view, when the vehicle has several. */
+  protected seat(): boolean {
+    return false;
+  }
   protected abstract simulate(dt: number): void;
   protected abstract target(): CameraTarget;
   protected abstract surroundings(): Surroundings;

@@ -44,6 +44,9 @@ export class InputManager {
   private canvas: HTMLCanvasElement | null = null;
   private dragDist = 0;
   onCanvasClick: ((x: number, y: number) => void) | null = null;
+  /** Interactive cockpit: a control under the pointer takes the drag and the wheel instead of the camera. */
+  grab: { down(x: number, y: number, button: number): boolean; move(dx: number, dy: number, x: number, y: number): void; up(x: number, y: number, click: boolean): void; wheel(x: number, y: number, d: number): boolean } | null = null;
+  private grabbing = false;
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown);
@@ -72,6 +75,7 @@ export class InputManager {
       this.dragging = true;
       this.dragId = e.pointerId; this.dragX = e.clientX; this.dragY = e.clientY;
       this.dragDist = 0;
+      this.grabbing = !!this.grab?.down(e.offsetX, e.offsetY, e.button);
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointerleave', () => { this.pointer.on = false; });
@@ -81,19 +85,20 @@ export class InputManager {
       // Differences of positions: some mobile browsers report no movement for touches
       const dx = e.clientX - this.dragX, dy = e.clientY - this.dragY;
       this.dragX = e.clientX; this.dragY = e.clientY;
-      this.mouseDX += dx;
-      this.mouseDY += dy;
+      if (this.grabbing) this.grab?.move(dx, dy, e.offsetX, e.offsetY);
+      else { this.mouseDX += dx; this.mouseDY += dy; }
       this.dragDist += Math.abs(dx) + Math.abs(dy);
     });
     const end = (e: PointerEvent) => {
       if (e.pointerId !== this.dragId) return;
-      if (this.dragging && this.dragDist < 6 && e.type === 'pointerup' && e.button === 0) this.onCanvasClick?.(e.offsetX, e.offsetY);
+      if (this.grabbing) { this.grabbing = false; this.grab?.up(e.offsetX, e.offsetY, this.dragging && this.dragDist < 6 && e.type === 'pointerup'); }
+      else if (this.dragging && this.dragDist < 6 && e.type === 'pointerup' && e.button === 0) this.onCanvasClick?.(e.offsetX, e.offsetY);
       this.dragging = false;
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('wheel', (e) => { if (this.gameplay) { this.wheel += Math.sign(e.deltaY); e.preventDefault(); } }, { passive: false });
+    c.addEventListener('wheel', (e) => { if (this.gameplay) { const d = Math.sign(e.deltaY); if (!this.grab?.wheel(e.offsetX, e.offsetY, d)) this.wheel += d; e.preventDefault(); } }, { passive: false });
   }
 
   get isDragging() {
