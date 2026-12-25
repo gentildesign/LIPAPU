@@ -13,6 +13,8 @@ import type { AircraftSpec, VehicleDef } from '../catalog';
 import { ModelBuilder, pickSpot, wheel, wing, type VehicleModel, type WingSection } from './common';
 import type { HotSpot } from './deck';
 import { drawEicas, drawNd, drawPfd } from './displays';
+import { FIGHTER_PITS } from '../cockpits';
+import type { Deck as Cockpit } from '../cockpits/core/controls';
 import { GlowBatch } from '@/world/GlowPoints';
 import { plumeMaterial } from '@/effects/plume';
 
@@ -58,8 +60,11 @@ const SHAPES: Record<string, Shape> = {
 /** Fictional fighter jets: blended bodies, moving surfaces, vectoring nozzle petals, reheat plume and glass canopy. */
 export class FighterModel implements VehicleModel {
   readonly root: TransformNode;
-  readonly eye: V3;
-  readonly eyePitch = 0.17;
+  private eye0: V3 = [0, 0, 0];
+  /** Interactive cockpit of the flown aircraft; parked ones keep the simple one. */
+  readonly interactive: Cockpit | null = null;
+  private mode: CameraMode = 'chase';
+  private shown: boolean | null = null;
   readonly size: number;
   private b: ModelBuilder;
   private surf: Record<string, TransformNode> = {};
@@ -69,6 +74,7 @@ export class FighterModel implements VehicleModel {
   private hot!: PBRMaterial;
   private inner: Mesh[] = [];
   private hide: Mesh[] = [];
+  private deck: Mesh[] = [];
   private lights: Mesh[] = [];
   private screens: DynamicTexture | null = null;
   private screenT = 0;
@@ -152,16 +158,23 @@ export class FighterModel implements VehicleModel {
     }
     // Canopy and cockpit
     const C = S.canopy, cl = C.z0 - C.z1, eyeZ = C.z0 - cl * 0.5, cz: V3[][] = [];
-    for (let i = 0; i <= 14; i++) { const f = i / 14, k = Math.pow(Math.sin(Math.PI * clamp(f * 0.94 + 0.03, 0, 1)), 0.62) * (f < 0.5 ? 1 : 1 - (f - 0.5) * 0.25); cz.push(Array.from({ length: 15 }, (_, j): V3 => { const a = (j / 14) * Math.PI; return [Math.cos(a) * C.w * k, C.y + Math.sin(a) * C.h * k, C.z0 - cl * f]; })); }
+    for (let i = 0; i <= 14; i++) { const f = i / 14, k = canopyK(f); cz.push(Array.from({ length: 15 }, (_, j): V3 => { const a = (j / 14) * Math.PI; return [Math.cos(a) * C.w * k, C.y + Math.sin(a) * C.h * k, C.z0 - cl * f]; })); }
     const can = b.part('canopy');
     can.k.to('canopy').loft(cz, { closed: false });
     const fr = b.part('frame').k;
     for (const i of [3, 13]) fr.to('edge').tube(cz[i], 0.022, 6);
     fr.to('edge').tube(cz.map((r) => r[0]), 0.03, 6);
     fr.to('edge').tube(cz.map((r) => r[14]), 0.03, 6);
-    this.eye = [0, C.y + C.h * 0.62, eyeZ + 0.05];
-    if (detail === 'player') this.cockpit(C, eyeZ);
-    fr.to('panelD').box(0, C.y - 0.25, eyeZ - 0.45, 0.5, 0.75, 0.16);
+    this.eye0 = [0, C.y + C.h * 0.62, eyeZ + 0.05];
+    const make = detail === 'player' ? FIGHTER_PITS[def.id] : undefined;
+    if (make) {
+      this.interactive = make(b, this.root, def, { canopy: C, at: (z) => stationAt(S.st, z), sill: (y, z) => canopyW(C, y, z) });
+      // Seat seen through the canopy from outside; the interactive cockpit has its own
+      can.k.to('panelD').box(0, C.y - 0.25, eyeZ - 0.45, 0.5, 0.75, 0.16);
+    } else {
+      if (detail === 'player') this.cockpit(C, eyeZ);
+      fr.to('panelD').box(0, C.y - 0.25, eyeZ - 0.45, 0.5, 0.75, 0.16);
+    }
     // Pitot
     body.to('edge').tube([[0, S.st[0][3], zMax - 0.05], [0, S.st[0][3], zMax + 0.7]], [0.03, 0.008], 6);
 
@@ -181,6 +194,7 @@ export class FighterModel implements VehicleModel {
     const col = def.colors, paint = b.canvas('paint', 1024, 1024, (c) => paintJet(c, def));
     const P = 'jet' + def.id;
     const groups = b.finish((n) => {
+      if (n.startsWith('ck') && this.interactive) return this.interactive.material(n);
       switch (n) {
         case 'skin': return mats.pbr(P + 'S', '#ffffff', 0.44, 0.25, (m) => { m.albedoTexture = paint; m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.25; m.clearCoat.roughness = 0.3; });
         case 'skinFlat': return mats.pbr(P + 'SF', col.body, 0.5, 0.2);
@@ -201,6 +215,8 @@ export class FighterModel implements VehicleModel {
       }
     });
     for (const m of groups.get('cockpit') ?? []) this.inner.push(m);
+    // The interactive cockpit is drawn only from the cockpit view
+    for (const [name, ms] of groups) if (name.startsWith('deck')) this.deck.push(...ms);
     this.hide.push(...(groups.get('canopy') ?? []));
     // Reheat light on nozzle and glow sprites
     const mk = (fn: (g: GlowBatch) => void) => { const g = new GlowBatch(); fn(g); const m = g.build('lamp_jet', scene)!; m.parent = this.root; this.lights.push(m); b.meshes.push(m); };
@@ -225,10 +241,34 @@ export class FighterModel implements VehicleModel {
   }
 
   setView(mode: CameraMode) {
+    // Called every frame: the meshes change only when the view does
     const on = mode === 'cockpit';
+    this.mode = mode;
+    if (on === this.shown) return;
+    this.shown = on;
     for (const m of this.hide) m.setEnabled(!on);
+    this.interactive?.setVisible(on);
+    for (const m of this.deck) m.setEnabled(on);
+  }
+  // Eye point: the seat or instrument view chosen in the interactive cockpit
+  get eye(): V3 {
+    const c = this.interactive;
+    return c ? c.views[c.view].eye : this.eye0;
+  }
+  get eyePitch() {
+    const c = this.interactive;
+    return c ? c.views[c.view].pitch : 0.17;
+  }
+  get eyeYaw() {
+    const c = this.interactive;
+    return c ? c.views[c.view].yaw : 0;
+  }
+  get eyeFov() {
+    const c = this.interactive;
+    return c ? c.views[c.view].fov : 1;
   }
   pick(px: number, py: number): HotSpot | null {
+    if (this.interactive) { const label = this.interactive.hover(px, py); return label ? { p: [0, 0, 0], r: 0, label } : null; }
     return pickSpot(this.root, this.spots, px, py);
   }
 
@@ -248,15 +288,39 @@ export class FighterModel implements VehicleModel {
     this.plume.level = ab * 1.15 + Math.max(0, n1 - 0.85) * 0.5;
     this.plume.time = this.t;
     for (const p of this.plumes) { p.setEnabled(ab > 0.02 || n1 > 0.88); const f = 0.35 + ab * (0.9 + 0.1 * Math.sin(this.t * 83)); p.scaling.set(1, 1, f); }
-    this.lights[0].setEnabled(t.lights || atmo.night > 0.3);
-    this.lights[1].setEnabled(t.lights);
-    this.lights[2].setEnabled(t.lights && t.gear > 0.5);
+    // Exterior lamps follow the cockpit switches when the aircraft has its systems
+    const lp = t.lamps;
+    this.lights[0].setEnabled(lp ? lp.nav : t.lights || atmo.night > 0.3);
+    this.lights[1].setEnabled(lp ? lp.strobe || lp.beacon : t.lights);
+    this.lights[2].setEnabled(lp ? (lp.landing || lp.taxi) && t.gear > 0.5 : t.lights && t.gear > 0.5);
     this.lights[3].setEnabled(ab > 0.1);
+    if (this.mode === 'cockpit' && this.interactive) this.interactive.update(dt, t, ctl);
     if (this.screens) { this.screenT -= dt; if (this.screenT <= 0) { this.screenT = 0.08; const c = this.screens.getContext() as unknown as CanvasRenderingContext2D; c.save(); drawPfd(c, 512, t); c.translate(512, 0); drawNd(c, 512, t); c.translate(512, 0); drawEicas(c, 512, 512, t); c.restore(); this.screens.update(true); } }
   }
   dispose() {
+    this.interactive?.dispose();
     this.b.dispose();
   }
+}
+
+/** Size of the canopy section along its length (f 0 at the front, 1 at the rear). */
+function canopyK(f: number) {
+  return Math.pow(Math.sin(Math.PI * clamp(f * 0.94 + 0.03, 0, 1)), 0.62) * (f < 0.5 ? 1 : 1 - (f - 0.5) * 0.25);
+}
+/** Half width of the canopy at a height and a station: its sections are half ellipses on the sill. */
+function canopyW(C: Shape['canopy'], y: number, z: number) {
+  const f = (C.z0 - z) / (C.z0 - C.z1);
+  if (f < 0 || f > 1) return 0;
+  const k = canopyK(f), q = (y - C.y) / (C.h * k);
+  return q > 1 ? 0 : C.w * k * Math.sqrt(1 - Math.max(0, q) ** 2);
+}
+
+/** Fuselage at a station, between the stations of the shape: half width, half height, centre height. */
+function stationAt(st: St[], z: number) {
+  let i = 0;
+  while (i + 2 < st.length && st[i + 1][0] > z) i++;
+  const a = st[i], b = st[i + 1], f = clamp((a[0] - z) / Math.max(1e-6, a[0] - b[0]), 0, 1);
+  return { w: a[1] + (b[1] - a[1]) * f, h: a[2] + (b[2] - a[2]) * f, y: a[3] + (b[3] - a[3]) * f };
 }
 
 /** Superellipse ring. */

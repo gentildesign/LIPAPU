@@ -18,6 +18,8 @@ import { addStats, logLanding, type Snapshot } from '@/save/SaveManager';
 import { settings } from '@/settings/SettingsManager';
 import { AircraftSim, rot } from '@/sim/AircraftSim';
 import { Autopilot } from '@/sim/Autopilot';
+import { AircraftSystems, FAMILY } from '@/sim/systems/Systems';
+import type { CockpitApi, CockpitBus } from '@/vehicles/cockpits/core/types';
 import { burnPerKm, isFighter, tripFuel, type AircraftSpec } from '@/vehicles/catalog';
 import { StreetLife } from '@/traffic/StreetLife';
 import { AirlinerModel } from '@/vehicles/models/airliner';
@@ -44,6 +46,9 @@ const feet = (m: number) => { const s = String(Math.round((m * FT) / 100) * 100)
 /** One civil flight, from the stand to the stand, or a free flight in any aircraft. */
 export class AircraftSession extends Session {
   readonly sim: AircraftSim;
+  /** Simplified aircraft systems and interactive cockpit, for the aircraft that have one. */
+  readonly sys: AircraftSystems | null = null;
+  readonly cockpit: CockpitApi | null = null;
   readonly auto: Autopilot;
   readonly model: AirlinerModel | FighterModel;
   readonly spec: AircraftSpec;
@@ -183,6 +188,14 @@ export class AircraftSession extends Session {
     this.model = this.jet ? new FighterModel(scene, stage.mats, this.def) : new AirlinerModel(scene, stage.mats, this.def, 'player', cfg.livery);
     this.rig.modes = this.model.modes;
     if (!this.rig.modes.includes(this.rig.mode)) this.rig.setMode('chase');
+    // --- interactive cockpit and its simplified systems
+    const fam = FAMILY[this.def.id], ck = this.model.interactive ?? null;
+    if (fam && ck) {
+      this.cockpit = ck;
+      this.sys = new AircraftSystems(fam, s);
+      this.sys.prepare(S.anyRunning ? 'running' : 'ready');
+      ck.connect(this.bus());
+    }
     this.dress(W, keep);
     this.trails = [1, -1].map(() => new Trail(scene, 90, 1.6, this.jet ? 0.1 : 0.12, this.jet ? 0.7 : 0.9, [0.95, 0.96, 1, this.jet ? 0.55 : 0.4], 0.03));
     if (this.jet) this.smoke = new Trail(scene, 260, 14, 0.7, 5, [1, 0.72, 0.42, 0.75], 0.07);
@@ -197,6 +210,7 @@ export class AircraftSession extends Session {
     earth.onMove = (dx, dy, dz) => { S.shift(dx, dy, dz, G); this.rig.shift(dx, dy, dz); this.puffs.clear(); this.wreck.shift(dx, dy, dz); this.blast.x += dx; this.blast.y += dy; this.blast.z += dz; for (const t of this.trails) t.clear(); this.smoke?.clear(); this.land = null; this.arrival = null; this.stand = null; live.target = null; };
     earth.onWorld = (w) => { this.wreck.reset(); this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
     input.setContext('aircraft');
+    input.grab = this.cockpit ? { down: (x, y, b) => this.rig.mode === 'cockpit' && this.cockpit!.down(x, y, b), move: (dx, dy, x, y) => this.cockpit!.move(dx, dy, x, y), up: (x, y, c) => this.cockpit!.up(x, y, c), wheel: (x, y, d) => this.rig.mode === 'cockpit' && this.cockpit!.wheel(x, y, d) } : null;
     input.onCanvasClick = (px, py) => { if (this.rig.mode === 'cockpit') { const a = this.model.pick(px, py); if (!a) return; audio.play('switch'); if (a.act) input.press(a.act); else if (a.knob) this.knob(...a.knob); } };
     audio.setVehicle(this.def);
     Object.assign(live, { route: this.route, from: this.from?.city ?? '', to: this.to?.city ?? '', cruise: this.cruise });
@@ -567,10 +581,11 @@ export class AircraftSession extends Session {
     else if (k === 'spd') { this.spdSel = clamp((Math.round(((this.spdSel ?? A.spd) * MS_TO_KT) / 5) * 5 + d * 5) / MS_TO_KT, S.vApproach, this.spec.vMax * 0.97); A.spd = this.spdSel; }
     else A.setVs((A.vert === 'VS' ? A.vs : S.vs) + d);
   }
-  /** Back to the route, the planned altitude and the planned speed. */
-  managed() {
-    this.altSel = this.spdSel = null;
-    if (this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
+  /** Back to the route, the planned altitude and the planned speed; or only the speed, or only the altitude. */
+  managed(k?: 'spd' | 'alt') {
+    if (k !== 'alt') this.spdSel = null;
+    if (k !== 'spd') this.altSel = null;
+    if (!k && this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
   }
   private warpLimit() {
     const S = this.sim;
@@ -635,6 +650,12 @@ export class AircraftSession extends Session {
     if (A.at) c.throttleRate = 0;
     else if (I.lever !== null && !S.crashed) S.throttle = approach(S.throttle, I.lever, dt * 2.2);
     if (!S.crashed) this.buttons();
+    if (this.sys) {
+      this.sys.update(dt, S);
+      c.brake = Math.max(c.brake, this.sys.autoBrake);
+      if (this.sys.notice === 'protect') toast(T('Beginner assistance: the engines stay on in flight'), 'bad');
+      this.sys.notice = '';
+    }
     // A firm push on the stick takes the aircraft back from the autopilot
     this.stick = A.on && !S.onGround && Math.max(Math.abs(c.pitch), Math.abs(c.roll)) > 0.6 ? this.stick + dt : 0;
     if (this.stick > 0.3) { this.stick = 0; this.engage(); }
@@ -700,11 +721,13 @@ export class AircraftSession extends Session {
     S.telemetry(tel);
     A.telemetry(tel);
     tel.lights = this.lights;
+    tel.lamps = this.sys?.lamps;
+    if (this.sys) tel.lights = this.lights = this.sys.anyLight;
     tel.district = this.world.district(p.x, p.z);
     rot(this.qt, 0, -0.5, this.spec.length * 0.45, v);
     const lx = p.x + v.x, ly = p.y + v.y, lz = p.z + v.z;
     rot(this.qt, 0, -0.1, 1, v);
-    this.setHeadlamp(this.lights && S.anyRunning && S.agl < 320, lx, ly, lz, v.x, v.y, v.z, 0.9, this.jet ? 2.4 : 3);
+    this.setHeadlamp((this.sys ? this.sys.lamps.landing || this.sys.lamps.taxi : this.lights) && S.anyRunning && S.agl < 320, lx, ly, lz, v.x, v.y, v.z, 0.9, this.jet ? 2.4 : 3);
     this.model.update(dt, tel, { pitch: c.pitch, roll: c.roll, yaw: c.yaw });
     this.model.setView(this.rig.mode);
     // Name of the cockpit control under the mouse
@@ -726,8 +749,12 @@ export class AircraftSession extends Session {
       if (S.onGround) toast(T('Gear is locked on the ground'), 'bad');
       else { S.gearDown = !S.gearDown; audio.play(S.gearDown ? 'gearDown' : 'gearUp'); if (S.gearDown && S.ias > this.spec.vMax * 0.75) toast(T('Too fast for the gear: slow down'), 'bad'); }
     }
-    if (I.pressed('flapsDown') && S.flapIndex < this.spec.flapSteps) { S.flapIndex++; audio.play('flaps'); }
-    if (I.pressed('flapsUp') && S.flapIndex > 0) { S.flapIndex--; audio.play('flaps'); }
+    const flapsOk = !this.sys || this.sys.canFlaps(S);
+    if ((I.pressed('flapsDown') || I.pressed('flapsUp')) && !flapsOk) toast(T('Flaps: no electrical or hydraulic power'), 'bad');
+    else {
+      if (I.pressed('flapsDown') && S.flapIndex < this.spec.flapSteps) { S.flapIndex++; audio.play('flaps'); }
+      if (I.pressed('flapsUp') && S.flapIndex > 0) { S.flapIndex--; audio.play('flaps'); }
+    }
     if (I.pressed('spoilers')) { S.spoilersOut = !S.spoilersOut; audio.play('switch'); }
     if (I.pressed('afterburner')) {
       if (this.spec.afterburner) { S.reheatOn = !S.reheatOn; if (S.reheatOn) { S.throttle = 1; if (S.anyRunning) this.rig.shake(0.22); } }
@@ -735,8 +762,8 @@ export class AircraftSession extends Session {
       audio.play('switch');
     }
     if (I.pressed('parkingBrake')) { S.parkingBrake = !S.parkingBrake; audio.play('switch'); }
-    if (I.pressed('engine')) { if (S.onGround || !S.anyRunning) { S.toggleEngines(); if (S.assist === 'beginner' && !this.airborne && S.flapIndex === 0) S.flapIndex = 1; } else toast(T('Engines cannot be shut down in flight'), 'bad'); audio.play('switch'); }
-    if (I.pressed('lights')) { this.lights = !this.lights; audio.play('switch'); }
+    if (I.pressed('engine')) { if (S.onGround || !S.anyRunning) { this.sys?.keyStart(S, S.running.every(Boolean)); S.toggleEngines(); if (S.assist === 'beginner' && !this.airborne && S.flapIndex === 0) S.flapIndex = 1; } else toast(T('Engines cannot be shut down in flight'), 'bad'); audio.play('switch'); }
+    if (I.pressed('lights')) { this.lights = !this.lights; this.sys?.allLights(this.lights); audio.play('switch'); }
     if (I.pressed('assist')) { const L: AssistLevel[] = ['beginner', 'realistic', 'advanced']; S.assist = L[(L.indexOf(S.assist) + 1) % 3]; settings.set({ assist: S.assist }); toast(T('Flight assistance: {0}', T(S.assist[0].toUpperCase() + S.assist.slice(1)))); }
     if (I.pressed('autopilot')) this.engage();
     if (I.pressed('approach')) this.arm();
@@ -824,7 +851,61 @@ export class AircraftSession extends Session {
   }
   protected target(): CameraTarget {
     const s = this.sim, m = this.model;
-    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, eyeYaw: m.eyeYaw, eyeFov: m.eyeFov, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+  }
+  /** Next seat or instrument view of the interactive cockpit. */
+  protected seat(): boolean {
+    const c = this.cockpit;
+    if (this.rig.mode !== 'cockpit' || !c || c.views.length < 2) return false;
+    const v = c.nextView();
+    this.rig.look0();
+    toast(T(v.label));
+    return true;
+  }
+  /** COCKPIT_CONTROLS: what the cockpit may ask of the aircraft, through the same paths as the keys. */
+  private bus(): CockpitBus {
+    const S = this.sim, A = this.auto, sys = this.sys!;
+    return {
+      sys,
+      press: (a) => input.press(a),
+      knob: (k, d) => this.knob(k, d),
+      throttle: (v) => { if (A.at) { A.at = false; toast(T('Autothrust off: manual thrust')); } input.lever = clamp01(v); },
+      reheat: (on) => { if (!this.spec.afterburner || on === S.reheatOn) return; if (on) { input.lever = 1; S.throttle = 1; if (S.anyRunning) this.rig.shake(0.22); } S.reheatOn = on; audio.play('switch'); },
+      flaps: (i) => {
+        const n = clamp(Math.round(i), 0, this.spec.flapSteps);
+        if (n === S.flapIndex) return;
+        if (!sys.canFlaps(S)) { toast(T('Flaps: no electrical or hydraulic power'), 'bad'); return; }
+        S.flapIndex = n; audio.play('flaps');
+      },
+      gear: (down) => { if (down !== S.gearDown) input.press('gear'); },
+      speedBrake: (out) => { S.spoilersOut = out; },
+      parkingBrake: (on) => { S.parkingBrake = on; },
+      trim: (d) => S.trim(d),
+      ap: {
+        toggle: (lat) => { const h = A.hdg, was = A.on; this.engage(); if (A.on && !was) { if (lat) A.lat = lat === 'NAV' && A.track === null ? 'HDG' : lat; if (lat === 'HDG') A.hdg = h; } },
+        bug: (k, v) => {
+          if (k === 'hdg') A.hdg = ((v % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          else if (k === 'alt') { this.altSel = clamp(v, 0, this.spec.ceiling); if (A.on) A.setAltitude(this.altSel); else A.alt = this.altSel; }
+          else if (k === 'vs') A.vs = clamp(v, -20, 25);
+          else { this.spdSel = clamp(v, S.vApproach, this.spec.vMax * 0.97); A.spd = this.spdSel; }
+        },
+        disconnect: () => { if (A.on) this.engage(); },
+        autothrust: () => { A.at = !A.at; audio.play(A.at ? 'confirm' : 'warn'); },
+        // The heading mode flies to the bug as it stands: the cockpit moves the bug itself
+        lateral: (m) => { const h = A.hdg; if (!A.on) this.engage(); if (!A.on) return; A.lat = m === 'NAV' && A.track === null ? 'HDG' : m; if (A.lat === 'HDG') A.hdg = h; },
+        vertical: (m) => { if (!A.on) this.engage(); if (!A.on) return; if (m === 'ALT') { this.altSel = roundFt(S.altitude, 100); A.setAltitude(this.altSel); A.vert = 'ALT'; } else if (m === 'VS') A.setVs(S.vs); else A.vert = 'FLCH'; },
+        approach: () => this.arm(),
+        managed: (k) => this.managed(k),
+      },
+      // Direct to a later fix: the tracker only ever moves forwards, as when a fix is passed
+      route: { direct: (i) => { const tr = this.track, F = this.route?.fixes; if (!tr || !F || i <= tr.leg || i >= F.length) return false; tr.leg = i; return true; } },
+      com: {
+        tuned: () => this.atc?.tuned.mhz ?? 0,
+        tune: (mhz) => { const st = this.atc?.stations.find((q) => Math.abs(q.mhz - mhz) < 0.003); if (st) this.tuneTo(st); return !!st; },
+      },
+      sound: (n) => audio.play(n),
+      say: (text, bad) => toast(T(text), bad ? 'bad' : 'info'),
+    };
   }
   protected surroundings(): Surroundings {
     const p = this.sim.pose, W = this.world, air = W.airports.some((q) => q.contains(p.x, p.z)), city = !air && W.density > 0.2 ? clamp01(W.density * 0.8) * (W.buildings ? 1 : 0.3) : 0.1;
@@ -853,6 +934,7 @@ export class AircraftSession extends Session {
     this.earth.onMove = null;
     this.earth.onWorld = null;
     input.onCanvasClick = null;
+    input.grab = null;
     audio.hush();
     for (const a of this.aprons) a.dispose();
     this.life?.dispose();

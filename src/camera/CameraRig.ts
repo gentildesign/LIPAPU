@@ -22,6 +22,9 @@ export interface CameraTarget {
   height: number;
   eye: readonly [number, number, number];
   eyePitch: number;
+  /** Cockpit view chosen in the aircraft: extra yaw and field of view factor. */
+  eyeYaw?: number;
+  eyeFov?: number;
   /** Cabin: eye height, first and last row; null when the aircraft has no cabin to visit. */
   cabin: { x: number; y: number; z0: number; z1: number } | null;
   /** Wing and landing gear cameras: position and point looked at, local. */
@@ -75,6 +78,11 @@ export class CameraRig {
     this.cineT = 0;
     this.onMode?.(m);
   }
+  /** Back to the straight-ahead look of the present seat. */
+  look0() {
+    this.yaw = this.pit = 0;
+    this.zoom = 1;
+  }
   next(dir = 1) {
     const M = this.modes;
     this.setMode(M[(M.indexOf(this.mode) + dir + M.length) % M.length]);
@@ -113,14 +121,15 @@ export class CameraRig {
 
     if (inside) {
       let e: readonly [number, number, number] = t.eye, yaw = this.yaw + back, pit = this.pit;
-      if (cock) pit += t.eyePitch;
+      if (cock) { pit += t.eyePitch; yaw += t.eyeYaw ?? 0; }
       else if (cabin && t.cabin) { const c = t.cabin; e = [c.x, c.y, lerp(c.z0, c.z1, this.aisle)]; }
       else { const w = this.mode === 'wing' ? t.wing : t.gear, dx = w.to[0] - w.p[0], dy = w.to[1] - w.p[1], dz = w.to[2] - w.p[2]; e = w.p; yaw += Math.atan2(dx, dz); pit -= Math.atan2(dy, Math.hypot(dx, dz)); }
       rot(this.pq, e[0], e[1], e[2], this.pos);
       this.pos.addInPlaceFromFloats(P.x, P.y, P.z);
       Quaternion.RotationYawPitchRollToRef(yaw, pit, 0, this.q);
       this.pq.multiplyToRef(this.q, cam.rotationQuaternion!);
-      fov *= cock ? 1.08 : cabin ? 1.16 : 1;
+      // The wheel zooms in the cockpit to read the instruments
+      fov *= cock ? 1.08 * (t.eyeFov ?? 1) * clamp(this.zoom, 0.42, 1.3) : cabin ? 1.16 : 1;
     } else if (this.mode === 'free') {
       // Free camera: circles the aircraft at any distance, up or down, and keeps its own direction
       const d = (t.size * 1.7 + 5) * this.zoom, h = this.yaw + back, p = clamp(0.22 + this.pit, -1.2, 1.45), c = Math.cos(p);

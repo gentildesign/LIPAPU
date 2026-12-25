@@ -152,6 +152,10 @@ export class AircraftSim {
     this.body.setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, { x: this.inertia.x, y: this.inertia.y, z: this.inertia.z }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
 
+  /** Pitch trim: shifts the flight path held while the stick is free, small steps in radians (cockpit trim wheels). */
+  trim(d: number) {
+    this.gammaHold = clamp(this.gammaHold + d, -0.3, 0.3);
+  }
   enginesOn() {
     this.running.fill(true);
     this.starting.fill(0);

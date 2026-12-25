@@ -15,6 +15,8 @@ import { liveryOf, type Livery, type VehicleDef } from '../catalog';
 import { buildCabin, type CabinInfo } from './cabin';
 import { airfoil, ModelBuilder, pickSpot, wheel, wing, type VehicleModel } from './common';
 import { buildDeck, DECK_COLORS, pilotEye, type Deck, type HotSpot } from './deck';
+import { COCKPITS } from '../cockpits';
+import type { Deck as Cockpit } from '../cockpits/core/controls';
 import { drawEicas, drawMcp, drawNd, drawPfd } from './displays';
 import { cduKeys, drawCdu, drawDials, drawInfo, drawPlan, drawSystems, paintCard, paintOverhead, paintPedestal } from './instruments';
 import { paintBody, paintFin, paintGlow } from './paint';
@@ -27,8 +29,8 @@ const REG = '9S-WIM';
 /** Every civil aircraft: built from its own measures, with moving surfaces, gear, propellers or fans, cockpit and cabin. */
 export class AirlinerModel implements VehicleModel {
   root: TransformNode;
-  readonly eye: V3;
-  readonly eyePitch: number;
+  private readonly eye0: V3;
+  private readonly pitch0: number;
   readonly size: number;
   readonly wingTip: V3;
   readonly modes: CameraMode[];
@@ -46,6 +48,8 @@ export class AirlinerModel implements VehicleModel {
   private inside: Mesh[] = [];
   private lamps: Mesh[] = [];
   private deck: Deck | null = null;
+  /** Interactive cockpit, for the aircraft that have one; the others keep their deck. */
+  readonly interactive: Cockpit | null = null;
   private screens: { t: DynamicTexture; draw: (c: C2, t: Telemetry) => void }[] = [];
   private turn = 0;
   private screenT = 0;
@@ -60,8 +64,8 @@ export class AirlinerModel implements VehicleModel {
     const b = (this.b = new ModelBuilder(scene, mats, 'air_' + def.id + (player ? '' : 'P')));
     this.root = b.root;
     this.size = Math.max(D.L, s.span) * 0.55;
-    this.eye = pilotEye(D);
-    this.eyePitch = s.deck === 'light' ? 0.09 : 0.13;
+    this.eye0 = pilotEye(D);
+    this.pitch0 = s.deck === 'light' ? 0.09 : 0.13;
     this.wingTip = [D.hs, D.wy(D.hs), D.le(D.hs) - D.ch(D.hs)];
     const high = S.wingY > r * 0.5, light = S.windows === 'light';
     this.wing = { p: [-(r + (light ? 0.45 : 0.55)), high ? S.wingY - (light ? 0.35 : -0.75) : S.wingY + r * (light ? 1.5 : 1.15), S.engine === 'rear' ? D.le(r) + S.rootChord * 0.45 : D.le(r) - S.rootChord * (light ? 1.5 : 1.3)], to: [-D.hs * 0.7, D.wy(D.hs * 0.7) + (high && light ? -0.4 : 0.25), D.le(D.hs * 0.7) - D.ch(D.hs * 0.7) * 0.4] };
@@ -73,7 +77,9 @@ export class AirlinerModel implements VehicleModel {
     this.undercarriage();
     if (player) {
       const home = b.root;
-      this.deck = buildDeck(b, D, s.deck, home);
+      const make = COCKPITS[def.id];
+      if (make) this.interactive = make(b, D, home, def);
+      else this.deck = buildDeck(b, D, s.deck, home);
       this.cabin = buildCabin(b, D, home);
     }
     this.modes = CAMERA_MODES.filter((m) => m !== 'cabin' || !!this.cabin);
@@ -272,6 +278,7 @@ export class AirlinerModel implements VehicleModel {
     // The latest decks bathe in blue light after dark
     const mood = s.deck === 'glass' ? (m: PBRMaterial) => { m.emissiveColor.r *= 0.55; m.emissiveColor.g *= 0.9; m.emissiveColor.b *= 2.6; } : undefined;
     const make = (n: string): Material => {
+      if (n.startsWith('ck') && this.interactive) return this.interactive.material(n);
       switch (n) {
         case 'livery': return b.paint('L', '#ffffff', 0.32, 0.05, (m) => { m.albedoTexture = body; m.emissiveTexture = glow; m.emissiveColor.set(1, 0.85, 0.6); gloss(m); this.night.push(m); });
         case 'fin': return b.paint('F', '#ffffff', 0.33, 0.05, (m) => { m.albedoTexture = fin; gloss(m); });
@@ -385,8 +392,27 @@ export class AirlinerModel implements VehicleModel {
     for (const m of this.outer) m.setEnabled(!cock && !cab);
     for (const m of this.inner) m.setEnabled(cock);
     for (const m of this.inside) m.setEnabled(cab);
+    this.interactive?.setVisible(cock);
+  }
+  // Eye point: the seat or instrument view chosen in an interactive cockpit
+  get eye(): V3 {
+    const c = this.interactive;
+    return c ? c.views[c.view].eye : this.eye0;
+  }
+  get eyePitch() {
+    const c = this.interactive;
+    return c ? c.views[c.view].pitch : this.pitch0;
+  }
+  get eyeYaw() {
+    const c = this.interactive;
+    return c ? c.views[c.view].yaw : 0;
+  }
+  get eyeFov() {
+    const c = this.interactive;
+    return c ? c.views[c.view].fov : 1;
   }
   pick(px: number, py: number): HotSpot | null {
+    if (this.interactive) { const label = this.interactive.hover(px, py); return label ? { p: [0, 0, 0], r: 0, label } : null; }
     return this.deck ? pickSpot(this.root, this.deck.spots, px, py) : null;
   }
 
@@ -407,9 +433,11 @@ export class AirlinerModel implements VehicleModel {
       else f.node.rotation.z += dt * n * 46;
     });
     if (!this.def.spec.fixedGear) for (const g of this.legs) { const u = 1 - smoothstep(0, 1, t.gear); g.node.setEnabled(t.gear > 0.02); if (g.axis === 'x') g.node.rotation.x = g.dir * u * 1.6; else g.node.rotation.z = -g.dir * u * 1.5; }
-    this.lamps[0]?.setEnabled(t.lights || atmo.night > 0.3);
-    this.lamps[1]?.setEnabled(t.lights || t.engines.some((e) => e.running));
-    this.lamps[2]?.setEnabled(t.lights && t.gear > 0.5);
+    const lp = t.lamps;
+    this.lamps[0]?.setEnabled(lp ? lp.nav : t.lights || atmo.night > 0.3);
+    this.lamps[1]?.setEnabled(lp ? lp.strobe || lp.beacon : t.lights || t.engines.some((e) => e.running));
+    this.lamps[2]?.setEnabled(lp ? lp.landing && t.gear > 0.5 : t.lights && t.gear > 0.5);
+    if (this.mode === 'cockpit' && this.interactive) { this.interactive.update(dt, t, ctl); return; }
     if (this.mode !== 'cockpit' || !this.deck) return;
     this.deck.update(dt, t, ctl);
     // One display is redrawn at a time, each about twelve times per second
@@ -419,6 +447,7 @@ export class AirlinerModel implements VehicleModel {
     for (let i = this.screens.length > 6 ? 2 : 1; i > 0; i--) { const s = this.screens[this.turn++ % this.screens.length]; s.draw(s.t.getContext() as unknown as C2, t); s.t.update(true); }
   }
   dispose() {
+    this.interactive?.dispose();
     this.b.dispose();
   }
 }
