@@ -125,7 +125,7 @@ function Gameplay() {
     <>
       {menu && <Step label={T('Language')} value={lang} options={[{ id: 'fr', label: 'Français' }, { id: 'en', label: 'English' }] as const} onChange={(language) => { set({ language }); location.reload(); }} text={T('The menu reloads in the chosen language.')} />}
       <Step focus label={T('Pilot profile')} value={s.assist} options={PROFILES} onChange={(assist) => set({ assist })} text={PROFILE_TEXT[s.assist]} />
-      <Step label={T('Length of flights')} value={s.shortFlights ? 'short' : 'real'} options={[{ id: 'short', label: T('Short') }, { id: 'real', label: T('Real') }] as const} onChange={(q) => set({ shortFlights: q === 'short' })} text={T('Short: about 2 minutes to Brazzaville and 8 to Paris. With the autopilot on, time runs faster by itself.')} />
+      <Step label={T('Length of flights')} value={s.shortFlights ? 'short' : 'real'} options={[{ id: 'short', label: T('Short') }, { id: 'real', label: T('Real') }] as const} onChange={(q) => set({ shortFlights: q === 'short' })} text={T('Short: about 2 minutes to Brazzaville and 10 to Paris. With the autopilot on, time runs faster by itself.')} />
       <Step label={T('Air traffic control')} value={s.atcAuto ? 'auto' : 'manual'} options={[{ id: 'auto', label: T('Co-pilot') }, { id: 'manual', label: T('You') }] as const} onChange={(q) => set({ atcAuto: q === 'auto' })} text={T('Who speaks on the radio. The co-pilot sends every request on time; on your own, press the radio key when you want to speak.')} />
       <Check k="showHints" label={T('Guidance')} note={T('Amber line on the taxiways and key prompts.')} />
       <Check k="placeNames" label={T('Names of places')} note={T('Mandela, Victoire, Magasin: the name appears when you fly over.')} />

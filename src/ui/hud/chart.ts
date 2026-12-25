@@ -4,6 +4,7 @@ import { AIRPORTS, type AirportInfo } from '@/nav/airports';
 import type { LatLon } from '@/nav/geo';
 import { loadNav, navData, traceRoute, type Route } from '@/nav/route';
 import { Globe, GLOBE } from '@/world/Globe';
+import { Lands } from '@/world/Lands';
 import type { World } from '@/world/World';
 import { COL, font, sign } from './cluster';
 
@@ -48,6 +49,7 @@ export function prepareChart() {
   asked = true;
   void loadNav().catch(() => { asked = false; });
   void Globe.load().then((g) => { globe = g; }).catch(() => undefined);
+  void Lands.load();
 }
 function mercator(img: HTMLImageElement) {
   if (relief) return relief;
@@ -106,6 +108,30 @@ export function drawLabels(c: C, P: Proj, v: ChartView, W: number, H: number) {
     c.fillStyle = 'rgba(226,234,240,.5)';
     c.fillText(name.toUpperCase(), x, y);
   }
+}
+/** Towns between the airports: capitals first, then smaller towns as the view comes closer. Names never overlap. */
+export function drawTowns(c: C, P: Proj, v: ChartView, W: number, H: number) {
+  const L = Lands.now;
+  if (!L || v.km > 5400) return;
+  const min = v.km > 3200 ? 1e9 : v.km > 1900 ? 1600 : v.km > 1100 ? 600 : v.km > 500 ? 200 : 0, put: [number, number, number, number][] = [];
+  c.save();
+  c.textAlign = 'left';
+  // The list goes from the largest to the smallest, capitals ahead of the others
+  for (const capital of [true, false]) for (const t of L.towns) {
+    // Towns with an airport of the game already carry their name
+    if (t.capital !== capital || t.play || (!capital && t.pop < min)) continue;
+    const x = P.X(t.lon), y = P.Y(t.lat);
+    if (x < 4 || y < 10 || x > W - 4 || y > H - 4) continue;
+    c.font = sign(capital ? 14 : 12.5, capital ? 700 : 600);
+    const w = c.measureText(t.name).width + 12, b: [number, number, number, number] = [x - 5, y - 9, x + w, y + 9];
+    if (put.some((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1])) continue;
+    put.push(b);
+    c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.arc(x, y, capital ? 4.2 : 3.2, 0, 7); c.fill();
+    c.fillStyle = capital ? 'rgba(255,214,140,.95)' : 'rgba(226,234,240,.8)'; c.beginPath(); c.arc(x, y, capital ? 2.8 : 2, 0, 7); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(t.name, x + 8, y + 5.5);
+    c.fillStyle = capital ? 'rgba(255,232,190,.92)' : 'rgba(226,234,240,.72)'; c.fillText(t.name, x + 7, y + 4.5);
+  }
+  c.restore();
 }
 /** Detailed city picture laid on the chart when the view is close enough. */
 export function drawCity(c: C, P: Proj, w: World | null, img: CanvasImageSource | null, alpha = 1) {

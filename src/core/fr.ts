@@ -532,7 +532,7 @@ export const FR: Record<string, string> = {
   'Length of flights': 'Durée des vols',
   'Short': 'Courte',
   'Real': 'Réelle',
-  'Short: about 2 minutes to Brazzaville and 8 to Paris. With the autopilot on, time runs faster by itself.': 'Courte : environ 2 minutes pour Brazzaville et 8 pour Paris. Avec le pilote automatique, le temps accélère tout seul.',
+  'Short: about 2 minutes to Brazzaville and 10 to Paris. With the autopilot on, time runs faster by itself.': 'Courte : environ 2 minutes pour Brazzaville et 10 pour Paris. Avec le pilote automatique, le temps accélère tout seul.',
   'Short flight: time runs faster by itself, and slows down for the landing': 'Vol court : le temps accélère tout seul et ralentit pour l’atterrissage',
   'Autopilot on: the flight then goes fast by itself.': 'Pilote automatique en marche : le vol va ensuite vite tout seul.',
   'Fictional private owner: pearl white, black and copper': 'Propriétaire privé fictif : blanc nacré, noir et cuivre',

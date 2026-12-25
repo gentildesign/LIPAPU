@@ -5,7 +5,7 @@ import { gcCourse, gcKm } from '@/nav/geo';
 import type { RoadNetwork } from '@/world/RoadNetwork';
 import { atmo } from '@/weather/atmosphere';
 import type { World } from '@/world/World';
-import { drawAirports, drawCity, drawGround, drawLabels, drawPlane, drawRoute, drawScale, prepareChart, project, type ChartView } from './chart';
+import { drawAirports, drawCity, drawGround, drawLabels, drawTowns, drawPlane, drawRoute, drawScale, prepareChart, project, type ChartView } from './chart';
 import type { Spot } from '@/world/spots';
 import { COL, font, sign } from './cluster';
 
@@ -171,7 +171,7 @@ export function fullMap(c: C, W: number, H: number, v: ChartView) {
   const o = w.map && v.km < 700 ? overview(w) : null;
   if (o?.w) drawCity(c, P, w, o.el);
   if (v.km < 9 && w.roads) { large.need(w, F.x(v.lon), F.z(v.lat), v.km * 1500, 0.16); const [x, y] = at(large.x - large.span / 2, large.z + large.span / 2), [x1, y1] = at(large.x + large.span / 2, large.z - large.span / 2); c.drawImage(large.canvas, x, y, x1 - x, y1 - y); }
-  if (real) drawLabels(c, P, v, W, H);
+  if (real) { drawTowns(c, P, v, W, H); drawLabels(c, P, v, W, H); }
   if (live.route) drawRoute(c, P, live.route, { active: { done: live.done }, names: v.km < 4500 });
   if (real) drawAirports(c, P, v, W, H, { ...marks(), others: true });
   taxiway(c, at, 4);
@@ -190,7 +190,10 @@ export function fullMap(c: C, W: number, H: number, v: ChartView) {
   }
   // The destination never leaves the map: a flag on the edge shows where it lies
   { const to = marks().to;
-    if (to) { const X = P.X(to.lon), Y = P.Y(to.lat), m = 46, x = Math.max(m, Math.min(W - m, X)), y = Math.max(m + 40, Math.min(H - m - 40, Y));
+    if (to) { const X = P.X(to.lon), Y = P.Y(to.lat), m = 46; let x = Math.max(m, Math.min(W - m, X)), y = Math.max(m + 40, Math.min(H - m - 40, Y));
+      // The list of way points covers a corner: the flag slides along its side, whichever is nearer
+      const L = document.querySelector<HTMLElement>('.legs'), lx = L ? L.offsetLeft + L.offsetWidth + 30 : 0, ly = L ? L.offsetTop + L.offsetHeight + 30 : 0;
+      if (x < lx && y < ly) { if (X > 0 && Y < 0 || ly > H - m - 40 || Y < 0 && lx - x < ly - y) x = lx; else y = ly; }
       if (x !== X || y !== Y) {
         const a = Math.atan2(Y - y, X - x);
         c.save(); c.translate(x, y);

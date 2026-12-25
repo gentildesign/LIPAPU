@@ -15,7 +15,7 @@ import { settings } from '@/settings/SettingsManager';
 import { isFighter, liveriesFor, playTime, tripFuel, tripTime, vehicleById, VEHICLES } from '@/vehicles/catalog';
 import { FICTION_INFO } from '@/world/recipes';
 import { configure, Cta, Go, isFiction, picture, Step, TIME_LABEL, useBack, WEATHER_LABEL } from './bits';
-import { drawAirports, drawGround, drawLabels, drawRoute, drawScale, frameRoute, limitView, prepareChart, project, type ChartView } from './hud/chart';
+import { drawAirports, drawGround, drawLabels, drawTowns, drawRoute, drawScale, frameRoute, limitView, prepareChart, project, type ChartView } from './hud/chart';
 import { duration } from './hud/cluster';
 import { cityOnChart } from './hud/map';
 import { Icon } from './icons';
@@ -68,6 +68,7 @@ export function Chart({ from, to, route, barred, onPick }: { from: AirportInfo |
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawGround(c, q, s.v, w, h, 0.62);
       cityOnChart(c, q, s.v);
+      drawTowns(c, q, s.v, w, h);
       drawLabels(c, q, s.v, w, h);
       if (p.route) drawRoute(c, q, p.route, { names: s.v.km < 6500 });
       drawAirports(c, q, s.v, w, h, { from: p.from, to: p.to, hover: s.hover, barred: p.barred, others: true });
