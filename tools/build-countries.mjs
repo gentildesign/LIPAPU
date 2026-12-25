@@ -22,10 +22,12 @@ for (const f of C) {
 const size = (c) => c.r.reduce((s, l) => { let a = 0; for (let i = 0; i < l.length; i += 2) { const j = (i + 2) % l.length; a += l[i] * l[j + 1] - l[j] * l[i + 1]; } return s + Math.abs(a); }, 0);
 countries.sort((a, b) => size(a) - size(b));
 const PLAY = new Set(['Kinshasa', 'Brazzaville', 'Paris', 'Addis Ababa', 'Kigali', 'Nairobi', 'Lubumbashi', 'Goma', 'Mbuji-Mayi', 'Matadi', 'Gisenyi']);
-const towns = P.filter((f) => { const p = f.properties, x = p.LONGITUDE, y = p.LATITUDE; return x > G.w && x < G.e && y > G.s && y < G.n && (p.POP_MAX >= (y < 37 ? 60000 : 250000) || /capital/i.test(p.FEATURECLA)); })
-  .map((f) => { const p = f.properties; return [p.NAME_FR || p.NAME, r3(p.LATITUDE), r3(p.LONGITUDE), Math.max(20, Math.round(p.POP_MAX / 1000)), p.ADM0_A3, p.FEATURECLA === 'Admin-0 capital' ? 1 : 0, PLAY.has(p.NAME) ? 1 : 0, p.NAME === (p.NAME_FR || p.NAME) ? 0 : p.NAME]; })
+/** Official seats, where Natural Earth marks the largest city instead. */
+const SEAT = { CIV: 'Yamoussoukro', BEN: 'Porto-Novo', TZA: 'Dodoma', BDI: 'Gitega', NGA: 'Abuja' };
+const towns = P.filter((f) => { const p = f.properties, x = p.LONGITUDE, y = p.LATITUDE; return x > G.w && x < G.e && y > G.s && y < G.n && (p.POP_MAX >= (y < 37 ? 60000 : 250000) || /capital/i.test(p.FEATURECLA) || SEAT[p.ADM0_A3] === p.NAME); })
+  .map((f) => { const p = f.properties; return [p.NAME_FR || p.NAME, r3(p.LATITUDE), r3(p.LONGITUDE), Math.max(20, Math.round(p.POP_MAX / 1000)), p.ADM0_A3 === 'SSD' ? 'SDS' : p.ADM0_A3, (SEAT[p.ADM0_A3] ? p.NAME === SEAT[p.ADM0_A3] : p.FEATURECLA === 'Admin-0 capital') ? 1 : 0, PLAY.has(p.NAME) ? 1 : 0, p.NAME === (p.NAME_FR || p.NAME) ? 0 : p.NAME]; })
   .sort((a, b) => b[3] - a[3]);
 const j = JSON.stringify({ countries, towns });
 fs.writeFileSync(path.resolve('public/data/globe/lands.json'), j);
 console.log(countries.length, 'countries', towns.length, 'towns', (j.length / 1024).toFixed(0) + ' KB');
-for (const a of ['GAB', 'CMR', 'CIV', 'NGA', 'NER', 'DZA']) console.log(a, countries.find((c) => c.a === a)?.f, towns.filter((t) => t[4] === a).slice(0, 6).map((t) => t[0] + ' ' + t[3]).join(', '), 'capital', towns.find((t) => t[4] === a && t[5])?.[0]);
+console.log(countries.map((c) => `${c.f}: ${towns.find((t) => t[4] === c.a && t[5])?.[0] ?? '-'}`).join(' | '));
