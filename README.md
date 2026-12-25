@@ -139,7 +139,9 @@ Sur le même PC, un vol se charge en 7 à 16 secondes selon la ville.
 
 Ces mesures datent d'avant l'ajout des maisons, des lieux et de la nouvelle circulation de Kinshasa : elles sont à refaire.
 
-Les ordinateurs plus modestes et les téléphones utilisent la qualité Basse ou Moyenne. Ces machines n'ont pas été mesurées.
+Les ordinateurs plus modestes et les téléphones utilisent la qualité Basse ou Moyenne, choisie selon la puce graphique. Ces machines n'ont pas été mesurées.
+
+Sur un petit écran très fin, le jeu garantit un nombre minimal de points dessinés, pour que l'image reste nette ; la vue cockpit en demande davantage, à cause des petites écritures. En qualité Basse au-dessus de Gombe, les images gardées par la carte graphique sont passées de 494 à 349 Mo (dessins partagés, réduits de moitié et sans double en mémoire).
 
 ## Organisation du code
 

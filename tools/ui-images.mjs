@@ -33,7 +33,9 @@ const one = async (id) => {
       k.x = m.x + Math.sin(a) * c[2]; k.z = m.z + Math.cos(a) * c[2]; k.y = Math.max(g + c[4], S.earth.ground(k.x, k.z) + 12); k.h = a + Math.PI; k.p = Math.atan2(k.y - g - c[5], c[2]); k.fov = 0.72;
     }, [car, c]);
     await sleep(500);
-    await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: car ? 15000 : 70000 }).catch(() => 0);
+    // The town is built a little at each frame: without a graphics card that takes minutes, so it is all built here at once
+    if (!car) await page.evaluate(async () => { const { world: w, cam: c } = window.__SIM__; for (let t = performance.now(), calm = 0; performance.now() - t < 120000 && calm < 6; ) { for (const b = performance.now(); performance.now() - b < 500; ) { w.update(c.x, c.z, c.y, 60); if (w.settled()) { calm++; break; } calm = 0; } await new Promise((r) => setTimeout(r, 5)); } });
+    await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: 15000 }).catch(() => 0);
     await sleep(car ? 1200 : 20000);
     await put(page, id, car ? 640 : 1280, car ? 320 : 640);
   } catch (e) { console.log('FAILED', id, e.message.slice(0, 200)); }
