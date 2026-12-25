@@ -383,7 +383,8 @@ export class Materials {
     if (!m.metadata) {
       m.metadata = true;
       new SurfacePlugin(m, {
-        name: 'foliage',
+        // One name per variant: Babylon keys compiled shaders by their defines, so two variants under one name would share the first one built
+        name: `foliage${kind}${bloom < 1 ? '_b' + Math.round(bloom * 100) : ''}`,
         uniforms: ['fW', 'fS'],
         varyings: ['vec3 vOrg'],
         bind: (set) => { bindWind(set); set('fS', atmo.sunDir.x, atmo.sunDir.y, atmo.sunDir.z, (1 - atmo.night) * (1 - atmo.veil * 0.7)); },

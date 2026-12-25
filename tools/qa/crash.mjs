@@ -2,7 +2,7 @@
 // Dev server running: node tools/qa/crash.mjs <name>   env: VEH, LV0, LV1, AREA (target), BACK (-1 = aim at the building, n = metres back), LAST, W, T
 import { open, sleep } from './browser.mjs';
 const W = +(process.env.W ?? 960), veh = process.env.VEH ?? 'narrow', name = process.argv[2] ?? 'crash';
-const { browser, page, shot, errors } = await open({ url: 'http://localhost:5173/', width: W, height: Math.round(W * 0.5625), settings: { quality: process.env.Q ?? 'medium', adaptive: false } });
+const { browser, page, shot, errors } = await open({ url: process.env.URL ?? 'http://localhost:5173/', width: W, height: Math.round(W * 0.5625), settings: { quality: process.env.Q ?? 'medium', adaptive: false } });
 await page.waitForFunction(() => window.__SIM__?.game, null, { timeout: 60000 });
 await page.evaluate(([v, t]) => void window.__SIM__.game.launch({ ...window.__SIM__.ui.get().config, missionId: null, vehicleId: v, livery: 'house', from: 'FZAA', to: null, world: 'kinshasa', start: 'runway', time: t }), [veh, process.env.T ?? 'afternoon']);
 await page.waitForFunction(() => window.__SIM__.ui.get().screen === 'playing', null, { timeout: 120000 });
@@ -39,6 +39,9 @@ for (const [i, at] of [[1, 0.15], [2, 0.8], [3, 1.6], [4, 2.6], [5, +(process.en
   await shot(`${name}_${i}`);
 }
 console.log('état', await page.evaluate(() => { const w = window.__SIM__.game.session.wreck; return JSON.stringify({ fires: w.fires.length, pieces: w.pieces.length, falls: w.falls.length, keep: w.keep.length }); }));
+if (process.env.DUMP) console.log('vent', await page.evaluate(() => { const st = window.__SIM__.game.stage, s = st.scene, out = [], c = st.camera.globalPosition; for (const m of s.materials) { const u = m._uniformBuffer, p = u?._uniformLocations?.fW; if (p === undefined || /^terrain/.test(m.name)) continue; const d = u._uniformData ?? u._bufferData; out.push(m.name + ' ' + (d ? Array.from(d).slice(p, p + 4).map((v) => +v.toFixed(2)).join(',') : '-')); }
+  let near = []; for (const k of s.meshes) { const M = k.thinInstanceCount && k.isVisible && /leaf|flame|bark/i.test(k.material?.name ?? '') && k._thinInstanceDataStorage?.matrixData; if (!M) continue; for (let i = 0; i < k.thinInstanceCount; i++) { const o = i * 16, r = Math.hypot(M[o + 12] - c.x, M[o + 14] - c.z); if (r < 45) near.push([k.name, k.material.name, r | 0, +Math.hypot(M[o], M[o + 1], M[o + 2]).toFixed(2), +M[o + 5].toFixed(2), +(M[o + 13] - c.y).toFixed(1)].join(' ')); } }
+  return out.join('\n') + '\n' + near.slice(0, 30).join('\n'); }));
 console.log('ms par image', await fr());
 const gone = await page.evaluate(() => { const B = window.__SIM__.game.session.world.buildings, b = window.__TARGET__; let still = false; B.forNear(b.x, b.z, 5, (r) => { if (r === b) still = true; }); return !still; });
 console.log('bâtiment retiré', gone, 'erreurs', errors.length, errors.slice(0, 3).join(' | ').slice(0, 400));
