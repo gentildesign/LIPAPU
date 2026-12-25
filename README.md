@@ -4,18 +4,21 @@ Simulateur d'aviation civile en 3D, qui se joue directement dans le navigateur. 
 
 *English: a browser-based civil aviation simulator centred on Kinshasa. The game is in French by default; choose English in Réglages > Jeu.*
 
-- 13 avions civils : école, bimoteur, monoturbine, turbopropulseur, jet d'affaires, régional, monocouloirs, gros-porteurs et cargo
-- 3 jets rapides imaginaires, sans arme, à débloquer pour le vol libre
+- 13 avions civils, du Sessna 172 au Boeyng 747-400F, chacun avec un **cockpit interactif** ; le joueur peut les renommer
+- 3 jets rapides sans arme, à débloquer pour le vol libre
+- Kinshasa avec ses institutions, ses ronds-points et ses sauts-de-mouton, nommés quand on les survole ([le détail](docs/kinshasa/README.md))
+- Vols courts par défaut : environ 2 minutes pour Brazzaville, une dizaine pour Paris ; durée réelle au choix dans les réglages
+- 102 pays survolés, avec leur drapeau, et 1 331 villes visibles au sol, éclairées la nuit
 - 13 aéroports réels dans 9 villes modélisées, et 4 régions imaginaires
 - 15 missions de ligne, toutes ouvertes dès le départ, sans formation obligatoire
 - Vol libre : départ, arrivée, avion, livrée, heure et météo au choix sur une carte du monde
-- Radio du contrôle aérien, pilote automatique, carte de navigation
-- Clavier, souris, manette et écran tactile ; sur téléphone, le jeu est toujours en paysage
+- Radio du contrôle aérien avec des voix enregistrées, pilote automatique, carte de navigation
+- Clavier, souris, écran tactile et manette, avec les symboles Xbox ou PlayStation selon la manette branchée ; sur téléphone, le jeu est toujours en paysage
 - Aucun compte, aucune clé, aucun service payant, aucune publicité
 
 **Jouer en ligne : https://ultimate-simulator.vercel.app**
 
-![Le Nzadi Airways au-dessus du fleuve Congo, au coucher du soleil](docs/captures/vol.jpg)
+![Un avion de Kongo Airways au-dessus du fleuve Congo, au coucher du soleil](docs/captures/vol.jpg)
 
 ![Le cockpit du long-courrier](docs/captures/cockpit.jpg)
 
@@ -109,7 +112,7 @@ Le jeu s'affiche toujours en paysage. Sur Android, le premier toucher passe en p
 | En bas au centre | l'action attendue à ce moment du vol, seulement quand il y en a une |
 | Rond en haut à gauche | toucher pour ouvrir la carte |
 
-Dans le cockpit, les boutons du panneau de pilote automatique, le train, les volets et la radio se cliquent à la souris.
+Dans le cockpit, presque tout se clique à la souris : voir [docs/cockpits](docs/cockpits/README.md).
 
 ## Trois profils de pilotage
 
@@ -131,9 +134,10 @@ Images par seconde mesurées en 1920 × 1080 dans Chrome, sur un PC portable ave
 | Vol au-dessus de Gombe | 129 | 112 | 93 | 85 |
 | Vol au-dessus de Paris | 204 | 168 | 136 | 137 |
 | Nuit de pluie à Ndolo | – | – | 90 | 77 |
-| Cabine du plus gros avion | – | – | 66 | 68 |
 
 Sur le même PC, un vol se charge en 7 à 16 secondes selon la ville.
+
+Ces mesures datent d'avant l'ajout des maisons, des lieux et de la nouvelle circulation de Kinshasa : elles sont à refaire.
 
 Les ordinateurs plus modestes et les téléphones utilisent la qualité Basse ou Moyenne. Ces machines n'ont pas été mesurées.
 
@@ -187,7 +191,7 @@ D'autres contrôles se trouvent dans `tools/qa/` et demandent que `npm run dev` 
 - **Écran noir ou message WebGL** : activer l'accélération matérielle du navigateur et mettre à jour le pilote graphique. Le jeu a besoin de WebGL 2.
 - **« Chargement interrompu »** : la connexion a coupé trop longtemps. Le jeu redemande de lui-même ce qui manque ; au bout de plusieurs essais, il propose de réessayer.
 - **Pas de son** : les navigateurs l'autorisent seulement après un premier clic ou une première touche.
-- **Radio sans voix** : les voix viennent de l'appareil. S'il n'en a pas en français ou en anglais, les sous-titres restent affichés.
+- **Radio sans voix** : les voix enregistrées se chargent au début du vol ; en attendant, ou pour un mot qui manque, le jeu prend la voix de l'appareil. Les sous-titres restent affichés dans tous les cas.
 - **Manette non reconnue** : appuyer sur un de ses boutons pour la réveiller, le jeu étant au premier plan.
 - **Sauvegarde** : elle reste dans le navigateur. La navigation privée ou l'effacement des données du site la supprime.
 

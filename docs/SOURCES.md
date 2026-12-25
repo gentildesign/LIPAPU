@@ -7,13 +7,13 @@
 | Rues, bâtiments, pistes, voies de circulation, parkings et lieux des neuf villes | [OpenStreetMap](https://www.openstreetmap.org/copyright), extraits Geofabrik et serveurs Overpass, décembre 2026 | ODbL 1.0, mention « © les contributeurs d'OpenStreetMap » affichée dans le menu |
 | Relief des villes et du globe | [Terrain Tiles sur AWS](https://registry.opendata.aws/terrain-tiles/) (données SRTM et autres) | Données ouvertes, mention des sources demandée |
 | Codes, positions, altitudes et fréquences des aéroports, radiobalises | [OurAirports](https://ourairports.com/data/) | Domaine public |
-| Frontières et côtes de la carte de navigation | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
+| Frontières, côtes, pays survolés et villes entre les destinations (nom, position, population) | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
 | Image du sol vue de très haut, pendant la croisière | [Blue Marble, NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Libre, mention de la NASA demandée |
 | Textures de sol, murs, toits et routes | [Poly Haven](https://polyhaven.com) | CC0 |
 | Police B612 (tableaux de bord) | Airbus, via Fontsource | OFL 1.1 |
 | Police Sofia Sans Extra Condensed (titres) | Lettersoup, via Fontsource | OFL 1.1 |
 | Tour de l'Échangeur de Limete | Modèle décrit par l'auteur du projet dans `tour_echangeur_kinshasa.py`, transposé dans `src/world/landmarks/echangeur.ts` | Appartient à l'auteur du projet |
-| Voix de la radio | Voix de synthèse installées sur l'appareil du joueur | Rien n'est distribué avec le jeu |
+| Voix de la radio | Voix de synthèse [elevenlabs.io](https://elevenlabs.io), enregistrées une fois (`tools/record-voices.mjs`) ; voix de l'appareil en secours | **Offre gratuite : usage non commercial et mention du site obligatoires.** Une offre payante donne la licence commerciale |
 
 Textures Poly Haven utilisées : `asphalt_02`, `clean_asphalt`, `leafy_grass`, `sparse_grass`, `red_laterite_soil_stones`, `aerial_sand`, `rock_face_03`, `worn_corrugated_iron`, `rusty_corrugated_iron`, `clay_roof_tiles_02`, `beige_wall_001`, `concrete_wall_008`, `concrete_pavement_02`, `concrete_block_wall`, `palm_bark`.
 
@@ -32,8 +32,8 @@ Ces images ont servi à régler les formes et les couleurs. Aucune n'est dans le
 
 ## Créé pour ce jeu
 
-- Tous les avions, cockpits, cabines, personnages, arbres, monuments et bâtiments : modèles 3D construits par le code, sans fichier extérieur.
-- Tous les sons : moteurs, hélices, vent, train, volets, alarmes, cabine et bruits de radio sont synthétisés en direct. Aucun enregistrement.
+- Tous les avions, cockpits, personnages, arbres, monuments et bâtiments : modèles 3D construits par le code, sans fichier extérieur.
+- Tous les sons sauf les voix : moteurs, hélices, vent, train, volets, alarmes et bruits de radio sont synthétisés en direct.
 - Le ciel, les nuages et les mondes fictifs.
 - Les images des menus : photographies du jeu lui-même.
 - Le logo : un losange tressé, d'après la géométrie des velours kuba.
@@ -53,11 +53,13 @@ Ces images ont servi à régler les formes et les couleurs. Aucune n'est dans le
 - **Aérogares, hangars et tours de contrôle** : placés d'après la carte, dessinés librement. À **Ndolo**, la carte ne donne ni aérogare ni tour : leur emplacement est une estimation.
 - **Façades de Kinshasa** : loggias, balcons, climatiseurs et tôles s'inspirent de l'architecture de la ville, sans copier un immeuble précis.
 - **Performances des avions** : inspirées des chiffres publics de leur catégorie, ajustées pour rester agréables.
-- **Entre les villes**, le sol est une image de la Terre et un relief à grande maille : on n'y trouve ni route ni bâtiment.
+- **Entre les villes**, le sol est une image de la Terre et un relief à grande maille. Les villes sont à leur vraie place et à leur vraie taille, mais leur plan est inventé ; les rivières, les pistes de terre, les clairières et les hameaux le sont aussi.
+- **Route de Paris** : l'aller passe par le Gabon et le Cameroun, le retour par la Côte d'Ivoire, pour montrer plus de pays. Une compagnie suivrait un trajet plus direct.
 
 ## Ce qui est inventé
 
-- **Compagnies, livrées et noms des avions** : tous fictifs. Les livrées évoquent des couleurs nationales ; aucune n'est officielle.
+- **Compagnies et avions** : noms connus dont une lettre est changée, à la demande de l'auteur du projet. Les livrées évoquent des couleurs nationales et ne copient aucun logo. Changer une lettre ne garantit pas l'absence de problème de marque.
+- **Drapeaux** : dessinés par le code, simplifiés pour les plus détaillés.
 - **Points de route intermédiaires** : calculés le long du plus court chemin et nommés d'après leur position. Les radiobalises rencontrées sont réelles.
 - **Consignes de la radio** : phraséologie simplifiée. Les fréquences sont celles publiées ; là où aucune ne l'est, le jeu utilise 122,8 MHz.
 - **Enseignes** des boutiques : toutes imaginaires.
@@ -70,4 +72,4 @@ Le jeu ne convient ni à une formation, ni à une navigation réelle.
 
 ## Jets à débloquer
 
-Les trois jets rapides sont imaginaires et **ne portent aucune arme**. Ils servent uniquement au vol libre.
+Les trois jets rapides **ne portent aucune arme**. Ils servent uniquement au vol libre.
