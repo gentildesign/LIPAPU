@@ -6,10 +6,13 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Materials } from '@/engine/Materials';
 import { clamp, smoothstep } from '@/core/math';
 import { atmo } from '@/weather/atmosphere';
+import { flyoverMaterial } from './landmarks/flyover';
 import type { Road, RoadNetwork } from './RoadNetwork';
 
 const CHUNK = 512;
 const LAMP_STEP = 38;
+/** Ramps are filled in up to this height; above it the deck stands on columns. */
+const SOLID = 4.4;
 /** Narrowest half width between parapets: a slip road on a bridge keeps a hard shoulder. */
 const SHOULDER = 3.3;
 
@@ -43,6 +46,8 @@ export class RoadField {
   onChunk: ((key: number, c: RoadChunk | null) => void) | null = null;
   /** Segments to leave out (for example inside a landmark's own park). */
   skip: ((r: Road, x: number, z: number) => boolean) | null = null;
+  /** Advertising on the walls of the ramps. */
+  posters = false;
   ready = false;
 
   constructor(private scene: Scene, private mats: Materials, readonly net: RoadNetwork, private height: (x: number, z: number) => number, private radius: number, private kerbs = true) {
@@ -144,7 +149,8 @@ export class RoadField {
     let solid: RoadChunk['deck'] = null;
     if (deck.i.length) {
       const m = this.mesh('deck_' + key, deck);
-      m.material = this.mats.pbr('deck', '#a8a399', 0.9);
+      m.setVerticesBuffer(new VertexBuffer(this.scene.getEngine(), new Float32Array(deck.a), 'aDeck', false, false, 4));
+      m.material = flyoverMaterial(this.mats, this.posters);
       m.receiveShadows = true;
       meshes.push(m);
       solid = { p: new Float32Array(deck.p), i: new Uint32Array(deck.i) };
@@ -258,8 +264,8 @@ export class RoadField {
 
       // Overpass deck: slab, parapets, piers and embankment walls
       if (e > 0.12 || prevE > 0.12) {
-        const q = D.p.length / 3, th = e > 3.2 ? 1.1 : e + 0.9, w = Math.max(hw + 0.9, SHOULDER), o = w + 0.35;
-        const v = (c: number, h: number, vx: number, vy: number, vz: number) => { D.p.push(x + nx * c, gc + h, z + nz * c); D.n.push(vx, vy, vz); };
+        const q = D.p.length / 3, th = e > SOLID ? 1.1 : e + 0.9, w = Math.max(hw + 0.9, SHOULDER), o = w + 0.35;
+        const v = (c: number, h: number, vx: number, vy: number, vz: number) => { D.p.push(x + nx * c, gc + h, z + nz * c); D.n.push(vx, vy, vz); D.a.push(s, e + h, h, Math.abs(c) === o && !vy ? (c < 0 ? 2 : 1) : 0); };
         // outer left wall, inner left, top left ... mirrored on the right
         v(-o, -th, -nx, 0, -nz); v(-o, 0.85, -nx, 0, -nz);
         v(-o, 0.85, 0, 1, 0); v(-w, 0.85, 0, 1, 0);
@@ -282,7 +288,12 @@ export class RoadField {
             D.i.push(a + m, a + m + 1, q + m + 1, a + m, q + m + 1, q + m);
           }
         }
-        if (e > 3.2 && Math.floor(s / 24) !== Math.floor((s - L / n) / 24)) for (const c of hw > 6 ? [-hw * 0.55, hw * 0.55] : [0]) if (!this.under(r, x + nx * c, z + nz * c, e)) pier(D, x + nx * c, z + nz * c, this.height(x + nx * c, z + nz * c) - 0.5, gc - 1.05, 0.75);
+        if (e > SOLID && Math.floor(s / 24) !== Math.floor((s - L / n) / 24)) {
+          const feet = (hw > 6 ? [-hw * 0.55, hw * 0.55] : hw > 3.4 ? [-hw * 0.5, hw * 0.5] : [0]).filter((c) => !this.under(r, x + nx * c, z + nz * c, e));
+          for (const c of feet) pier(D, x + nx * c, z + nz * c, this.height(x + nx * c, z + nz * c) - 0.5, gc - 1.7, 0.62);
+          // Cross beam that carries the deck on its columns
+          if (feet.length) beam(D, x, z, nx, nz, hw + 0.5, 0.75, gc - 1.8, gc - 1.05);
+        }
       }
       prevE = e;
     }
@@ -309,7 +320,19 @@ function pier(D: Buf, x: number, z: number, y0: number, y1: number, r: number) {
   for (let j = 0; j <= N; j++) {
     const a = (j / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     D.p.push(x + c * r, y0, z + s * r, x + c * r, y1, z + s * r);
+    D.a.push(a * r + x, 0, y0 - y1, 0, a * r + x, y1 - y0, 0, 0);
     D.n.push(c, 0, s, c, 0, s);
     if (j) { const a0 = q + j * 2 - 2; D.i.push(a0, a0 + 2, a0 + 3, a0, a0 + 3, a0 + 1); }
   }
+}
+
+/** Horizontal beam across the road: half width along the road's normal, half thickness along the road. */
+function beam(D: Buf, x: number, z: number, nx: number, nz: number, w: number, t: number, y0: number, y1: number) {
+  const tx = -nz, tz = nx, at = (a: number, b: number, y: number, vx: number, vy: number, vz: number) => { D.p.push(x + nx * a + tx * b, y, z + nz * a + tz * b); D.n.push(vx, vy, vz); D.a.push(a, 4, -1, 0); };
+  const face = (P: [number, number, number][], vx: number, vy: number, vz: number) => { const q = D.p.length / 3; for (const [a, b, y] of P) at(a, b, y, vx, vy, vz); D.i.push(q, q + 1, q + 2, q, q + 2, q + 3, q, q + 2, q + 1, q, q + 3, q + 2); };
+  face([[-w, t, y0], [w, t, y0], [w, t, y1], [-w, t, y1]], tx, 0, tz);
+  face([[-w, -t, y0], [w, -t, y0], [w, -t, y1], [-w, -t, y1]], -tx, 0, -tz);
+  face([[w, -t, y0], [w, t, y0], [w, t, y1], [w, -t, y1]], nx, 0, nz);
+  face([[-w, -t, y0], [-w, t, y0], [-w, t, y1], [-w, -t, y1]], -nx, 0, -nz);
+  face([[-w, -t, y0], [w, -t, y0], [w, t, y0], [-w, t, y0]], 0, -1, 0);
 }

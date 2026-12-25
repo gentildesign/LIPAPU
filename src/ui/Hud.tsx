@@ -75,6 +75,7 @@ function Instruments({ touch }: { touch: boolean }) {
         D.flight(c, ses.spec, metric);
         c.restore();
       }
+      if (!live.warn) { D.pins(c, W, H, metric, [[mx - m, my - m - 10, mx + m + 230, my + m + 40], ...(quiet || inside ? [] : [[bx - 20, by - 20, W, H] as [number, number, number, number]]), [W * 0.32, 0, W * 0.68, H * (touch ? 0.36 : 0.24)]]); D.spot(c, W / 2, touch ? H * 0.36 : H * 0.17, touch); }
       D.warning(c, W, H * (touch ? 0.42 : 0.27));
       if (live.hover && inside) label(c, live.hover, input.pointer.x / k + 16, input.pointer.y / k - 14, W);
       if (S.mouseYoke && !touch && !inside) yoke(c, W / 2, H / 2);

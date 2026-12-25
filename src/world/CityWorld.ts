@@ -26,6 +26,7 @@ import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
 import { boulevard } from './landmarks/boulevard';
+import { citySpots, type Spot } from './spots';
 import { ferrisWheel } from './landmarks/wheel';
 import { MatrixList } from './InstancePool';
 import type { Patch } from './Backdrop';
@@ -70,6 +71,7 @@ export class CityWorld implements World {
   readonly signals: World['signals'];
   readonly attribution: string;
   readonly landmarks: World['landmarks'];
+  readonly spots: Spot[];
   readonly scenes: Scenes;
   readonly density = 1;
   readonly map: MapImage;
@@ -124,6 +126,7 @@ export class CityWorld implements World {
     this.map = { src: dataUrl(`${id}/overview.webp`), x0: -HALF, z0: -HALF, size: HALF * 2 };
     this.sites = (SITES[id] ?? []).map((s) => ({ ...s, x: this.frame.x(s.lon), z: this.frame.z(s.lat) }));
     this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: l.name, x: l.x, z: l.z })), ...this.sites.filter((s) => s.name).map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    this.spots = citySpots(id, { landmarks: this.landmarks, marks: (meta.landmarks ?? []).filter((l) => l.id === 'market' || l.id === 'stadium'), stops: meta.stops, places: meta.places });
     // Parked vehicles and gatherings of the landmarks, in world coordinates, then the bus stops of the map
     const place = (s: Site & { x: number; z: number }, x: number, z: number): [number, number] => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); return [s.x + x * c + z * n, s.z - x * n + z * c]; };
     this.scenes = { cars: this.sites.flatMap((s) => (s.cars ?? []).map(([k, x, z, h]): Scenes['cars'][number] => [k, ...place(s, x, z), h + (s.ang ?? 0)])), crowds: this.sites.flatMap((s) => (s.crowd ?? []).map(([x, z, r, n]): Scenes['crowds'][number] => [...place(s, x, z), r, n])), stops: (meta.stops ?? []).map((p) => [p.x, p.z]) };
@@ -145,7 +148,8 @@ export class CityWorld implements World {
     for (const d of this.defs) { if (d.runways.some((r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) > 1200)) clearApproaches(grid, d, 5000); flattenAirfield(grid, d); await breathe(); }
     const paved = this.defs.map((d) => airfieldMask(d, 6)), open = this.defs.map((d) => airfieldMask(d, 34)), onField = (x: number, z: number) => paved.some((p) => p(x, z));
     await breathe();
-    this.over = this.image(`${id}/overview.webp`);
+    // Strong devices get the wide picture of Kinshasa twice as sharp
+    this.over = this.image(`${id}/${id === 'kinshasa' && q.groundTiles > 1 ? 'far' : 'overview'}.webp`);
     const imgs = new Set(meta.images ?? kinImages());
     this.terrain = await TerrainMesh.create(scene, grid, 64, (i, j) => {
       const key = `${i}_${j}`;
@@ -162,6 +166,7 @@ export class CityWorld implements World {
     for (const d of this.defs) { const T = [...d.terminals].sort((a, b) => size(b) - size(a))[0]; if (T) for (const r of roads.roads) if (!r.paved && r.cls >= 4 && r.cls <= 6 && Math.hypot(r.p[0] - T[0][0], r.p[1] - T[0][1]) < 420) r.paved = true; }
     const height = (x: number, z: number) => this.height(x, z);
     this.roadField = new RoadField(scene, mats, roads, height, q.roadDistance);
+    this.roadField.posters = id === 'kinshasa';
     this.roadField.skip = (r, x, z) => (r.cls >= 3 && this.inPark(x, z, -4) && !r.e) || (r.cls >= 4 && onField(x, z));
     this.scatter = new Scatter(scene, mats, q.treeDistance, roads, height, id === 'paris' ? 'temperate' : id === 'addis' || id === 'nairobi' ? 'highland' : 'tropical');
     this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : quarterOf(id, this.district(x, z)).green);

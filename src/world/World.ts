@@ -1,3 +1,4 @@
+import type { Spot } from './spots';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Materials } from '@/engine/Materials';
 import type { QualityProfile } from '@/settings/SettingsManager';
@@ -56,6 +57,8 @@ export interface World {
   readonly buildings: BuildingField | null;
   readonly attribution: string;
   readonly landmarks: { id: string; name: string; x: number; z: number }[];
+  /** Every named place, best known first, for the titles in flight and the maps. */
+  readonly spots?: Spot[];
   /** Traffic light positions from the map. */
   readonly signals: [number, number][];
   /** Fixed street scenes: parked vehicles (kind, x, z, heading), gatherings (x, z, radius, people) and bus stops. */

@@ -168,7 +168,7 @@ export class Materials {
             float band = 0.5+0.5*sin(dot(w, dd)*0.075 - fW.x*(0.9+ws*0.16) + sn2(w*0.013)*5.0), gust = sn2(w*0.0045 - dd*fW.x*(0.02+ws*0.004));
             surfaceAlbedo *= 1.0 + green*k2*(band*gust - 0.3)*0.16*clamp(ws/5.0, 0.25, 1.2); }
           // Bare town ground is never one colour: red laterite shows through the sand, and grass takes the corners nobody walks on
-          float bare = (1.0-green)*tP.w; float m0 = sn2(w*0.0065+11.0), m1 = sn2(w*0.031+3.0), m2 = mix(0.5, sn2(w*0.17), k2);
+          float bare = (1.0-green)*tP.w*mix(0.22,1.0,k2); float m0 = sn2(w*0.0065+11.0), m1 = sn2(w*0.031+3.0), m2 = mix(0.5, sn2(w*0.17), k2);
           surfaceAlbedo = mix(surfaceAlbedo, surfaceAlbedo*vec3(1.06,0.80,0.58), bare*smoothstep(0.34,0.78,m0*0.55+m1*0.3+m2*0.15)*0.8);
           surfaceAlbedo = mix(surfaceAlbedo, vec3(0.085,0.112,0.036)*d, bare*smoothstep(0.50,0.74,sn2(w*0.012+31.0)*0.40+m1*0.25+m2*0.35)*0.62);
           surfaceAlbedo = mix(surfaceAlbedo, rc, rk);

@@ -6,6 +6,7 @@ import { open, OUT, sleep } from './browser.mjs';
 export const VIEWS = {
   // Streets seen from a low aircraft: avenues, jams, stops, squares
   trafic: [['@-4.34145,15.31400', 60, 150, 26, 2], ['@-4.36520,15.34180', 170, 60, 45, 3], ['@-4.30705,15.29530', 130, 120, 40, 2], ['@-4.30140,15.31750', 120, 200, 40, 6], ['@-4.36700,15.34550', 70, 240, 14, 3], ['@-4.32790,15.26690', 90, 160, 30, 2]],
+  ponts: [['@-4.31090,15.28853', 120, 150, 26, 4], ['@-4.35034,15.21195', 90, 60, 14, 3], ['@-4.38502,15.36050', 120, 200, 22, 4], ['@-4.32058,15.27468', 130, 30, 30, 4], ['@-4.39873,15.39654', 110, 340, 18, 4], ['@-4.39316,15.38186', 130, 100, 30, 4]],
   // Kinshasa district by district; "@lat,lon" instead of a landmark
   quartiers: [['@-4.3445,15.3045', 420, 160, 170, 5], ['@-4.3885,15.3400', 420, 200, 150, 5], ['@-4.3290,15.2720', 460, 220, 150, 10], ['@-4.3650,15.2480', 560, 200, 190, 10], ['@-4.4150,15.3900', 480, 160, 180, 5], ['@-4.3245,15.3190', 420, 210, 130, 10]],
   // At eye level or just above the roofs
@@ -41,10 +42,10 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (key) => {
     // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
-    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['ponts', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[key] = [];
     try {
-      await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });
+      for (let k = 0; !(await page.evaluate(() => !!window.__SIM__?.world)); k++) { const e = bad.find((b) => b.startsWith(id + ': [boot]')); if (e || k > 150) throw new Error(e ? 'the city did not load' : 'no answer after 60 s'); await sleep(400); }
       for (const v of VIEWS[id].slice(from, (to ?? from) + 1)) {
         const ok = await page.evaluate((v) => { const S = window.__SIM__, at = v[0][0] === '@' ? v[0].slice(1).split(',').map(Number) : null, m = at ? { x: (at[1] - 15.33) * 111319.5 * Math.cos((4.345 * Math.PI) / 180), z: (at[0] + 4.345) * 110574 } : S.world.landmarks.find((l) => l.id === v[0]) ?? (S.world[v[0]]?.x ? S.world[v[0]] : null); if (!m) return S.world.landmarks.map((l) => l.id).join(' '); const a = (v[2] * Math.PI) / 180, g = Math.max(0, S.earth.ground(m.x, m.z)), c = S.cam; c.x = m.x + Math.sin(a) * v[1]; c.z = m.z + Math.cos(a) * v[1]; c.y = Math.max(g + v[3], S.earth.ground(c.x, c.z) + 12); c.h = a + Math.PI; c.p = Math.atan2(c.y - g - v[4], v[1]); c.fov = 0.85; return ''; }, v);
         if (ok) { bad.push(`${id}: no ${v[0]} in ${ok}`); continue; }

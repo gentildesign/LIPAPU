@@ -1,3 +1,4 @@
+import type { Spot } from '@/world/spots';
 import { T } from '@/core/i18n';
 import { createStore } from '@/core/store';
 import { createTelemetry, type CameraMode, type LaunchConfig } from '@/core/types';
@@ -115,6 +116,9 @@ export const live = {
   /** The controller is waiting for the pilot to speak. */
   call: '',
   talking: false,
+  /** Place just reached, with the time it appeared, and the marks over the city: name, screen position, distance. */
+  spot: null as Spot | null, spotAt: 0,
+  marks: [] as { s: Spot; x: number; y: number; d: number }[],
   /** Black veil over the picture, 1 = full, and name of the cockpit control under the mouse. */
   fade: 0,
   hover: '' as string,

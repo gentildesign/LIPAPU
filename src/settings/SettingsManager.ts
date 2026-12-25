@@ -41,6 +41,8 @@ export interface Settings {
   units: 'aviation' | 'metric';
   assist: AssistLevel;
   showHints: boolean;
+  /** Names of the places flown over, as a title and as marks over the city. */
+  placeNames: boolean;
   /** The co-pilot handles the radio: requests and read-backs are sent on time. */
   atcAuto: boolean;
   atcVoice: boolean;
@@ -54,7 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto', renderScale: 1, adaptive: true, bloom: true, motionEffects: true, webgpu: false, showPerf: false,
   masterVolume: 0.8, engineVolume: 0.8, environmentVolume: 0.75, uiVolume: 0.6, musicVolume: 0.45, radioVolume: 0.85, muted: false, sensitivity: 1, keySpeed: 6, mouseYoke: false,
   padDeadzone: 0.12, padSensitivity: 1, padCurve: 1.6, invertPitch: false, invertCameraY: false, cameraSensitivity: 1, cameraShake: 0.7,
-  fov: 62, vibration: true, language: 'fr', units: 'aviation', assist: 'beginner', showHints: true, atcAuto: true, atcVoice: true, subtitles: true, bindings: {}, padProfiles: {},
+  fov: 62, vibration: true, language: 'fr', units: 'aviation', assist: 'beginner', showHints: true, placeNames: true, atcAuto: true, atcVoice: true, subtitles: true, bindings: {}, padProfiles: {},
 };
 
 const KEY = 'usim.settings.v1';

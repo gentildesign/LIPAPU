@@ -1,3 +1,4 @@
+import { SpotCaller } from '@/world/spots';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { T } from '@/core/i18n';
 import { audio, type Surroundings } from '@/audio/AudioManager';
@@ -169,6 +170,7 @@ export abstract class Session {
     const c = this.stage.camera.position, v = this.rig.vel;
     this.rain.update(dt, c.x, c.y, c.z, v.x, v.y, v.z, false);
     this.project();
+    this.name(dt);
     this.sound(dt, t);
     this.stage.post.lensRain = atmo.rain * (this.rig.mode === 'cabin' ? 0 : this.rig.mode === 'cockpit' ? 0.3 : 0.16);
     this.saveT += dt;
@@ -208,6 +210,30 @@ export abstract class Session {
     live.tx = x * 0.5 + 0.5;
     live.ty = 0.5 - y * 0.5;
   }
+
+  /** Names the places below, and pins the best known ones that are in view. */
+  private name(dt: number) {
+    const list = this.world.spots;
+    live.marks.length = 0;
+    if (!list?.length || !settings.get().placeNames) { live.spot = null; return; }
+    this.caller ??= new SpotCaller(list);
+    const p = this.focus(), agl = p.y - Math.max(0, this.world.height(p.x, p.z)), hit = this.caller.update(dt, p.x, p.z, agl);
+    if (hit) { live.spot = hit; live.spotAt = performance.now(); }
+    if (agl > 1700 || agl < 12) return;
+    const cam = this.stage.camera, m = cam.getViewMatrix().multiply(cam.getProjectionMatrix()), far = 1500 + agl * 3;
+    for (const s of list) {
+      if (s.rank > 1) continue;
+      const d = Math.hypot(s.x - p.x, s.z - p.z);
+      if (d > far || d < s.r * 0.6) continue;
+      V.set(s.x, Math.max(0, this.world.height(s.x, s.z)) + 45, s.z);
+      Vector3.TransformCoordinatesToRef(V, cam.getViewMatrix(), S2);
+      if (S2.z < 1) continue;
+      Vector3.TransformCoordinatesToRef(V, m, S2);
+      if (Math.abs(S2.x) < 0.95 && Math.abs(S2.y) < 0.9) live.marks.push({ s, x: S2.x * 0.5 + 0.5, y: 0.5 - S2.y * 0.5, d });
+    }
+    live.marks.sort((a, b) => a.d - b.d).splice(6);
+  }
+  private caller: SpotCaller | null = null;
 
   protected setHeadlamp(on: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, spread: number, reach: number) {
     const l = Math.hypot(dx, dy, dz) || 1;

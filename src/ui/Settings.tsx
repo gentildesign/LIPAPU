@@ -37,7 +37,7 @@ export function SettingsPanel({ start = 'graphics' }: { start?: SettingsTab }) {
     const D = DEFAULT_SETTINGS, take = (...k: (keyof Settings)[]) => set(Object.fromEntries(k.map((q) => [q, D[q]])) as Partial<Settings>);
     if (tab === 'graphics') take('quality', 'adaptive', 'renderScale', 'bloom', 'motionEffects', 'webgpu', 'showPerf');
     else if (tab === 'sound') take('muted', 'masterVolume', 'engineVolume', 'environmentVolume', 'radioVolume', 'uiVolume', 'musicVolume', 'atcVoice', 'subtitles');
-    else if (tab === 'gameplay') take('assist', 'atcAuto', 'units', 'showHints', 'fov', 'cameraSensitivity', 'cameraShake', 'invertCameraY', 'invertPitch');
+    else if (tab === 'gameplay') take('assist', 'atcAuto', 'units', 'showHints', 'placeNames', 'fov', 'cameraSensitivity', 'cameraShake', 'invertCameraY', 'invertPitch');
     else if (tab === 'keyboard') take('bindings', 'sensitivity', 'keySpeed', 'mouseYoke');
     else { const id = input.pads.activeId, { [id ?? '']: _drop, ...rest } = settings.get().padProfiles; take('padDeadzone', 'padSensitivity', 'padCurve', 'sensitivity', 'vibration'); set({ padProfiles: rest }); input.refreshBindings(); }
   };
@@ -126,6 +126,7 @@ function Gameplay() {
       <Step focus label={T('Pilot profile')} value={s.assist} options={PROFILES} onChange={(assist) => set({ assist })} text={PROFILE_TEXT[s.assist]} />
       <Step label={T('Air traffic control')} value={s.atcAuto ? 'auto' : 'manual'} options={[{ id: 'auto', label: T('Co-pilot') }, { id: 'manual', label: T('You') }] as const} onChange={(q) => set({ atcAuto: q === 'auto' })} text={T('Who speaks on the radio. The co-pilot sends every request on time; on your own, press the radio key when you want to speak.')} />
       <Check k="showHints" label={T('Guidance')} note={T('Amber line on the taxiways and key prompts.')} />
+      <Check k="placeNames" label={T('Names of places')} note={T('Mandela, Victoire, Magasin: the name appears when you fly over.')} />
       <Step label={T('Aircraft units')} value={s.units} options={[{ id: 'aviation', label: T('Knots and feet') }, { id: 'metric', label: T('km/h and metres') }] as const} onChange={(units) => set({ units })} />
       <hr />
       <Slide k="fov" label={T('Field of view')} min={45} max={95} step={1} fmt={(v) => `${Math.round(v)}`} note={T('Wider shows more of the scene, narrower brings it closer.')} />

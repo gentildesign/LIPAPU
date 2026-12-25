@@ -702,4 +702,6 @@ export const FR: Record<string, string> = {
   'Autopilot on or off': 'Pilote automatique marche ou arrêt', 'Altimeter: pressure typed in hPa (or standard / local)': 'Altimètre : pression tapée en hPa (ou standard / locale)',
   'Heading {0}': 'Cap {0}', 'Altitude {0} ft': 'Altitude {0} ft', 'Altimeter: standard': 'Altimètre : standard', 'Altimeter {0} hPa': 'Altimètre {0} hPa',
   'navigation': 'navigation', 'engine': 'moteur', 'fuel': 'carburant', 'systems': 'systèmes', 'checklist': 'liste de vérification',
+  'Names of places': 'Noms des lieux', 'Mandela, Victoire, Magasin: the name appears when you fly over.': 'Mandela, Victoire, Magasin : le nom s’affiche quand vous passez au-dessus.',
+  'Flyover': 'Saut-de-mouton', 'Roundabout': 'Rond-point', 'Stop': 'Arrêt', 'Quarter': 'Quartier', 'Marketplace': 'Marché', 'Bridge': 'Pont',
 };
