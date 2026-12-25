@@ -15,6 +15,7 @@ import { save } from '@/save/SaveManager';
 import { settings } from '@/settings/SettingsManager';
 import { App } from '@/ui/App';
 import { menuFrame } from '@/ui/nav';
+import { applyNames } from '@/vehicles/catalog';
 
 /** Keeps a readable screen if the interface itself fails. */
 class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -29,6 +30,9 @@ class Boundary extends Component<{ children: ReactNode }, { error: Error | null 
 }
 
 if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { __SIM__: { game, ui, live, tel, mission, radio, input, save, settings, audio } });
+const names = () => applyNames(settings.get().aircraftNames);
+names();
+settings.subscribe(names);
 document.documentElement.lang = lang;
 game.onMenuFrame = menuFrame;
 createRoot(document.getElementById('root')!).render(<Boundary><App /></Boundary>);

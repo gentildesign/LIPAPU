@@ -35,26 +35,47 @@ const title = (s: string) => s.toLowerCase().replace(/(^|[\s\-/'(])\S/g, (c) => 
 const fixName = (p: LatLon) => `${String(Math.round(Math.abs(p.lat))).padStart(2, '0')}${p.lat < 0 ? 'S' : 'N'}${String(Math.round(Math.abs(p.lon))).padStart(3, '0')}`;
 
 /**
+ * Points the long flights are led over, so that they show more of Africa: Gabon and Cameroon on the way to Paris,
+ * Côte d'Ivoire and the Gulf of Guinea on the way back. The detour is 3 % one way and 20 % the other.
+ */
+const VIA: Record<string, LatLon[]> = {
+  'FZ>LF': [{ lat: 0.6, lon: 9.6 }, { lat: 4.1, lon: 9.8 }],
+  'LF>FZ': [{ lat: 5.4, lon: -4 }, { lat: 0.6, lon: 9.6 }],
+};
+const WEST = ['FZAA', 'FZAB', 'FCBB'], area = (i: string) => (WEST.includes(i) ? 'FZ' : i.slice(0, 2));
+const length = (l: LatLon[]) => l.reduce((s, q, i) => (i ? s + gcKm(l[i - 1], q) : 0), 0) * 1.015;
+/** An aircraft that cannot go the long way round (`reach` km) takes the direct line. */
+function stopsOf(a: AirportInfo, b: AirportInfo, reach: number): LatLon[] {
+  const via = VIA[`${area(a.icao)}>${area(b.icao)}`], l = [a, ...(via ?? []), b];
+  return via && length(l) > reach ? [a, b] : l;
+}
+/** Distance really flown between two airports, detours included. */
+export const routeKm = (a: AirportInfo, b: AirportInfo, reach = Infinity) => length(stopsOf(a, b, reach));
+
+/**
  * Route between two airports: the great circle, bent slightly so that it passes over real radio beacons, as airways do.
  * Where no beacon stands within reach, a coordinate fix keeps the line on the great circle.
  */
-export function buildRoute(a: AirportInfo, b: AirportInfo, d = ready): Route {
-  const km = gcKm(a, b), fixes: Fix[] = [{ id: a.icao, name: a.name, kind: 'dep', lat: a.lat, lon: a.lon }];
-  const step = clamp(km / 4, 170, 620), n = km < 260 ? 0 : Math.min(11, Math.round(km / step) - 1);
+export function buildRoute(a: AirportInfo, b: AirportInfo, d = ready, reach = Infinity): Route {
+  const stops = stopsOf(a, b, reach), fixes: Fix[] = [{ id: a.icao, name: a.name, kind: 'dep', lat: a.lat, lon: a.lon }];
+  const km = stops.slice(1).reduce((s, q, i) => s + gcKm(stops[i], q), 0), step = clamp(km / 4, 170, 620);
   let last: LatLon = a;
-  for (let i = 1; i <= n; i++) {
-    const p = gcAt(a, b, i / (n + 1)), reach = Math.min(step * 0.3, 95);
-    let best: NavData['nav'][number] | null = null, bd = reach;
-    for (const v of d?.nav ?? []) {
-      if (Math.abs(v[2] - p.lat) > 2 || Math.abs(v[3] - p.lon) > 3) continue;
-      const q = gcKm(p, { lat: v[2], lon: v[3] });
-      if (q < bd) { bd = q; best = v; }
+  for (let l = 1; l < stops.length; l++) {
+    const A = stops[l - 1], B = stops[l], leg = gcKm(A, B), end = l === stops.length - 1, n = leg < 260 ? 0 : Math.min(11, Math.round(leg / step) - 1);
+    for (let i = 1; i <= n + (end ? 0 : 1); i++) {
+      const p = gcAt(A, B, i / (n + 1)), reach = Math.min(step * 0.3, 95);
+      let best: NavData['nav'][number] | null = null, bd = reach;
+      for (const v of d?.nav ?? []) {
+        if (Math.abs(v[2] - p.lat) > 2 || Math.abs(v[3] - p.lon) > 3) continue;
+        const q = gcKm(p, { lat: v[2], lon: v[3] });
+        if (q < bd) { bd = q; best = v; }
+      }
+      const f: Fix = best ? { id: best[0], name: title(best[1]), kind: 'vor', lat: best[2], lon: best[3], mhz: best[4] } : { id: fixName(p), name: fixName(p), kind: 'fix', ...p };
+      // Never turn back for a beacon
+      if (gcKm(f, last) < step * 0.4 || gcKm(f, b) < 60) continue;
+      fixes.push(f);
+      last = f;
     }
-    const f: Fix = best ? { id: best[0], name: title(best[1]), kind: 'vor', lat: best[2], lon: best[3], mhz: best[4] } : { id: fixName(p), name: fixName(p), kind: 'fix', ...p };
-    // Never turn back for a beacon
-    if (gcKm(f, last) < step * 0.4 || gcKm(f, b) < 60) continue;
-    fixes.push(f);
-    last = f;
   }
   fixes.push({ id: b.icao, name: b.name, kind: 'dest', lat: b.lat, lon: b.lon });
   const at = [0];

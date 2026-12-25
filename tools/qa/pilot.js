@@ -78,7 +78,7 @@
 
   P.engage = () => {
     const s = game.session, orig = s.update.bind(s), D = 1 / 60;
-    P.t = 0; P.log = []; P.step = ''; P.stat = {}; P.go = false; P.up = P.rot = null; cd = {}; P.phase = ''; P.calls = [];
+    P.t = 0; P.log = []; P.step = ''; P.stat = {}; P.go = false; P.up = P.rot = null; cd = {}; P.phase = ''; P.calls = []; P.lastT = undefined;
     let n = 0, still = 0;
     s.update = () => {
       const t0 = performance.now();
@@ -90,6 +90,7 @@
         if (s.phase !== P.phase) { P.phase = s.phase; say(`[${s.phase}] ${live.left.toFixed(1)} km left, ${Math.round(S.altitude)} m, ${(S.ias * 1.944).toFixed(0)} kt`); }
         const R = radio.get().lines, last = R[R.length - 1];
         if (last && last.id !== P.lastLine) { P.lastLine = last.id; for (const l of R.slice(-2)) if (!P.calls.some((c) => c.id === l.id)) P.calls.push(l); }
+        if (P.every && P.t - (P.lastT ?? -99) >= P.every) { P.lastT = P.t; say(`  ${s.phase} ${live.left.toFixed(0)} km (desc ${s.toDescent.toFixed(0)}) alt ${S.altitude.toFixed(0)}>${s.auto.alt.toFixed(0)} agl ${S.agl.toFixed(0)} ${(S.ias * 1.944).toFixed(0)}/${(s.auto.speedNow() * 1.944).toFixed(0)} kt vs ${S.vs.toFixed(1)} ${s.auto.lat}/${s.auto.vert} thr ${S.throttle.toFixed(2)} sp ${S.spoilersOut ? 1 : 0} x${s.warp.toFixed(0)}/${live.warpMax} fuel ${(S.fuel / 1000).toFixed(1)}`); }
         if (S.crashed) free(); else if (S.onGround) ground(s, S); else air(s, S);
         orig(D);
         still = S.onGround && S.speed < 0.2 && S.anyRunning && !s.ending ? still + D : 0;

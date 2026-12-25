@@ -29,8 +29,8 @@ vec3 wn(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f), du=6.*f*(1.-
       surface: `{
         vec2 w = vPositionW.xz; float dist = length(vPositionW - vEyePosition.xyz); float t = wP.x; vec2 fl = wQ.xy*t;
         vec2 g = vec2(0.); float amp = wP.y;
-        vec3 a = wn((w-fl)*0.045); g += a.yz*0.045*1.3*smoothstep(9000.,900.,dist);
-        a = wn(mat2(0.8,-0.6,0.6,0.8)*(w-fl*1.2)*0.13+t*0.11); g += a.yz*0.13*0.55*smoothstep(3500.,300.,dist);
+        vec3 a = wn((w-fl)*0.045); g += a.yz*0.045*1.3*smoothstep(5000.,500.,dist);
+        a = wn(mat2(0.8,-0.6,0.6,0.8)*(w-fl*1.2)*0.13+t*0.11); g += a.yz*0.13*0.55*smoothstep(1800.,200.,dist);
         a = wn(mat2(0.6,0.8,-0.8,0.6)*(w-fl*1.1)*0.47-t*0.33); g += a.yz*0.47*0.16*smoothstep(700.,40.,dist);
         a = wn((w-fl)*1.9+t*0.9); g += a.yz*1.9*0.022*smoothstep(120.,8.,dist)*(1.+wP.z*3.);
         normalW = normalize(vec3(-g.x*amp, 1., -g.y*amp));
@@ -40,9 +40,9 @@ vec3 wn(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f), du=6.*f*(1.-
         // Water hyacinths drift down the Congo in green rafts, between streaks of smoother current
         if (wQ.z > 0.5) {
           float cur = wn(mat2(0.95,0.31,-0.31,0.95)*(w-fl*0.6)*vec2(0.0016,0.011)).x; normalW = normalize(mix(normalW, vec3(0.,1.,0.), smoothstep(0.45,0.8,cur)*0.65)); surfaceAlbedo *= mix(0.86,1.12,cur);
-          float raft = smoothstep(0.735,0.765,wn((w-fl*0.8)*0.0125).x*0.55+wn((w-fl*0.8)*0.07).x*0.33+wn((w-fl*0.8)*0.45).x*0.12); surfaceAlbedo = mix(surfaceAlbedo, vec3(0.045,0.095,0.022)*(0.7+0.7*wn(w*1.3).x), raft); normalW = normalize(mix(normalW, vec3(0.,1.,0.), raft)); foam = mix(foam, 1.8, raft);
+          float raft = smoothstep(4200.,1500.,dist)*smoothstep(0.752,0.775,wn((w-fl*0.8)*0.0125).x*0.55+wn((w-fl*0.8)*0.07).x*0.33+wn((w-fl*0.8)*0.45).x*0.12); surfaceAlbedo = mix(surfaceAlbedo, vec3(0.045,0.095,0.022)*(0.7+0.7*wn(w*1.3).x), raft); normalW = normalize(mix(normalW, vec3(0.,1.,0.), raft)); foam = mix(foam, 1.8, raft);
         }
-        gRough = mix(0.10,0.30,smoothstep(200.,9000.,dist)) + 0.4*foam + wP.z*0.08; gMetal = 0.;
+        gRough = mix(0.10,0.42,smoothstep(150.,5000.,dist)) + 0.4*foam + wP.z*0.08; gMetal = 0.;
       }`,
     });
   }

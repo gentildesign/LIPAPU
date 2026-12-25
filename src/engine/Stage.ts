@@ -18,8 +18,10 @@ import { PostStack } from './PostStack';
 const casters = new WeakSet<AbstractMesh>();
 /** Marks meshes that should cast sun shadows. */
 export const castShadow = (...m: AbstractMesh[]) => m.forEach((x) => casters.add(x));
-const CAST = /^(cell_|mango_|shade_|palm_|stall_|umb_|lampN_|lm_|echangeur_|airport_|deck_|kerb_)/;
+const CAST = /^(cell_|mango_|shade_|palm_|flame_|jacaranda_|banana_|oilpalm_|tall_|acacia_|stall_|umb_|lampN_|lm_|echangeur_|airport_|deck_|kerb_)/;
 
+/** Pixels drawn at least, as far as the screen has them. */
+const SHARP = { low: 0.62e6, medium: 1.15e6, high: 2.1e6, ultra: 2.6e6 };
 /** One rendered scene: camera, sun, sky, shadows, post-processing and adaptive resolution. */
 export class Stage {
   readonly scene: Scene;
@@ -30,6 +32,9 @@ export class Stage {
   readonly sun: DirectionalLight;
   readonly q: QualityProfile;
   private csm: CascadedShadowGenerator | null = null;
+  /** Height of the viewer above the ground: shadows reach further from the air. */
+  agl = 0;
+  private reach = 0;
   private scale = 1;
   private fps = 60;
   private hold = 0;
@@ -114,6 +119,7 @@ export class Stage {
         return o;
       };
       this.csm = g;
+      this.reach = this.q.shadowDistance;
     }
     this.applyScale();
   }
@@ -159,9 +165,20 @@ export class Stage {
     return this.scale;
   }
 
-  private applyScale() {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.q.level === 'low' ? 1 : 1.5);
-    this.engine.setHardwareScalingLevel(1 / (dpr * this.q.scale * settings.get().renderScale * this.scale));
+  /** Called again when the window changes size. */
+  private fine = false;
+  /** Inside a cockpit there is small lettering to read, and far less to draw: the picture gets finer on small screens. */
+  set reading(on: boolean) {
+    if (on === this.fine) return;
+    this.fine = on;
+    this.applyScale();
+  }
+  applyScale() {
+    const real = window.devicePixelRatio || 1, c = this.engine.getRenderingCanvas(), area = (c?.clientWidth || 1280) * (c?.clientHeight || 720);
+    // A phone packs three pixels into one point of the page: counting points alone would leave a blurred picture on a small, sharp screen
+    const least = Math.min(real, Math.sqrt((SHARP[this.q.level] * (this.fine ? 1.6 : 1)) / area));
+    const px = Math.max(Math.min(real, this.q.level === 'low' ? 1 : 1.5) * this.q.scale, least);
+    this.engine.setHardwareScalingLevel(1 / (px * settings.get().renderScale * this.scale));
   }
 
   /** Lowers internal resolution when the GPU cannot keep up, and restores it when there is headroom. */
@@ -177,6 +194,14 @@ export class Stage {
     else if (this.fps > 58 && this.scale < 1) { this.scale = clamp(this.scale + 0.05, 0.55, 1); this.hold = 6; this.applyScale(); }
   }
 
+  /** From an aircraft the whole view lies further away: the shadow map follows, coarser but complete. */
+  private stretch() {
+    const q = this.q, want = clamp(q.shadowDistance + Math.max(0, this.agl - 12) * 3.4, q.shadowDistance, q.shadowFar);
+    if (!this.csm || Math.abs(want - this.reach) < this.reach * 0.07) return;
+    this.reach = want;
+    this.csm.shadowMaxZ = want;
+  }
+
   /** Shadow casters near the camera, refreshed a few times per second. */
   private refreshCasters(dt: number) {
     this.castT -= dt;
@@ -184,7 +209,7 @@ export class Stage {
     if (!this.csm || (this.castT > 0 && n === this.castN)) return;
     this.castT = 0.3;
     this.castN = n;
-    const L = this.castList, c = this.camera.position, R = this.q.shadowDistance * 1.35 + 40, was = L.length;
+    const L = this.castList, c = this.camera.position, R = this.reach * 1.2 + 40, was = L.length;
     // Written in place without the observed array methods
     let k = 0;
     for (const m of this.scene.meshes) {
@@ -198,6 +223,7 @@ export class Stage {
 
   update(dt: number) {
     this.adapt(dt);
+    this.stretch();
     this.refreshCasters(dt);
     this.sky.update(dt);
     if (atmo.weather === 'storm') {

@@ -1,3 +1,4 @@
+import { drawFlag } from './flags';
 import { dec, T } from '@/core/i18n';
 import { clamp, clamp01, MS_TO_KMH, MS_TO_KT, M_TO_FT, wrapPi } from '@/core/math';
 import { live, mission, tel } from '@/game/state';
@@ -148,6 +149,46 @@ export function target(c: C, W: number, H: number, metric: boolean) {
   c.restore();
 }
 
+const KIND = { place: '', flyover: 'Flyover', roundabout: 'Roundabout', stop: 'Stop', quarter: 'Quarter', market: 'Marketplace', bridge: 'Bridge', town: '', country: '' } as const;
+/** Name of the place just reached, large, then what it is and its quarter. */
+export function spot(c: C, x: number, y: number, small = false) {
+  const s = live.spot, t = (performance.now() - live.spotAt) / 1000;
+  if (!s || t > 4.6) return;
+  const a = Math.min(1, t * 4, (4.6 - t) * 1.6), q = tel.district, sub = s.sub ?? [KIND[s.kind] && T(KIND[s.kind]), q && !s.name.includes(q) && !q.includes(s.name) ? q : ''].filter(Boolean).join('  ·  ');
+  c.save();
+  c.globalAlpha = Math.max(0, a);
+  shade(c);
+  text(c, s.name, x, y, sign(small ? 30 : s.rank === 1 ? 50 : 38), COL.white, 'center');
+  const w = Math.min(130, c.measureText(s.name).width * 0.5) * Math.min(1, t * 2.4);
+  c.fillStyle = COL.amber; c.fillRect(x - w / 2, y + 9, w, 3);
+  if (s.kind === 'country' && s.flag) {
+    const fw = small ? 54 : 78, fh = fw * 0.64, half = c.measureText(s.name).width / 2;
+    // Beside the name when there is room, above it on a small screen
+    if (small) drawFlag(c, s.flag, x - fw / 2, y - 44 - fh, fw, fh); else drawFlag(c, s.flag, x - half - fw - 22, y - fh + 7, fw, fh);
+  }
+  if (sub) text(c, sub, x, y + (small ? 29 : 33), sign(small ? 16 : 20, 700), '#dfe5ea', 'center');
+  c.restore();
+}
+/** Pins over the best known places in view, the nearest first; names never cover each other. */
+export function pins(c: C, W: number, H: number, metric: boolean, keep: [number, number, number, number][]) {
+  const used = [...keep];
+  c.save();
+  shade(c);
+  for (const m of live.marks) {
+    const x = m.x * W, y = m.y * H;
+    c.font = sign(17, 700);
+    const w = c.measureText(m.s.name).width / 2 + 8, box: [number, number, number, number] = [x - w, y - 46, x + w, y + 2];
+    if (used.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    used.push(box);
+    c.globalAlpha = clamp01(1.25 - m.d / (m.s.reach ?? 5200)) * 0.92;
+    c.strokeStyle = 'rgba(244,246,247,.75)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x, y); c.stroke();
+    text(c, m.s.name, x, y - 31, sign(17, 700), COL.white, 'center');
+    text(c, distLabel(m.d, metric), x, y - 18, sign(13, 700), COL.steel, 'center');
+  }
+  c.restore();
+}
+
 /** Only what can end the flight is written on the screen. */
 export function warning(c: C, W: number, y: number) {
   if (!live.warn || performance.now() % 700 > 480) return;
@@ -175,12 +216,12 @@ const km = (v: number, metric: boolean) => (metric ? `${v < 20 ? dec(v, 1) : Mat
 export function place(c: C, x: number, y: number, metric: boolean, small = false) {
   const low = tel.agl < 2600 ? tel.district : '', name = low || (tel.onGround ? (live.done > 0.5 && live.to) || live.from : '') || (live.next && live.left > live.nextKm + 1 ? live.next : live.to || live.from), rest: string[] = [];
   if (live.phase) rest.push(live.phase);
-  if (live.to && !tel.onGround) rest.push(km(live.left, metric), ...(live.eta > 45 ? [duration(live.eta)] : []));
+  if (live.to && !tel.onGround) rest.push(km(live.left, metric), ...(live.wait > 20 ? [duration(live.wait)] : []));
   c.save();
   shade(c);
   if (name) text(c, name, x, y, sign(small ? 26 : 32, 700));
   text(c, rest.join('   '), x, y + (small ? 21 : 21), small ? sign(18, 700) : font(13.5), small ? '#dfe5ea' : COL.steel);
-  if (live.warp > 1) text(c, T('Time ×{0}', live.warp), x, y + (small ? 42 : 45), sign(small ? 20 : 23, 700), COL.amber);
+  if (live.warp > 1) text(c, T('Time ×{0}', Math.round(live.warp)), x, y + (small ? 42 : 45), sign(small ? 20 : 23, 700), COL.amber);
   c.restore();
 }
 

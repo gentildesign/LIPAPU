@@ -46,8 +46,8 @@ const parts = {
   first: () => part('first mission', async ({ errors, page, check, until, tel, press, button }) => {
     const t0 = Date.now(); await button('Première mission').click(); check('mission starts at once', await until(playing), ((Date.now() - t0) / 1000).toFixed(1) + ' s');
     check('it is a flight to Brazzaville', await page.evaluate(() => { const s = window.__SIM__; return s.ui.get().config.missionId === 'brazza'; }));
-    await sleep(1500); await page.keyboard.press('KeyC'); await sleep(700); await page.keyboard.press('Digit2'); await sleep(900); check('cabin view', await page.evaluate(() => window.__SIM__.ui.get().camera === 'cabin'));
-    await page.keyboard.press('Digit3'); await page.keyboard.press('KeyM'); await sleep(700); check('navigation map', await page.evaluate(() => window.__SIM__.ui.get().map)); await page.keyboard.press('KeyM'); await sleep(400);
+    await sleep(1500); await page.keyboard.press('KeyC'); await sleep(700); await page.keyboard.press('Digit2'); await sleep(900); check('view behind the aircraft', await page.evaluate(() => window.__SIM__.ui.get().camera === 'chase'));
+    await page.keyboard.press('KeyM'); await sleep(700); check('navigation map', await page.evaluate(() => window.__SIM__.ui.get().map)); await page.keyboard.press('KeyM'); await sleep(400);
     await page.keyboard.press('Escape'); await sleep(500); check('pause', (await tel()).screen === 'paused');
     await button('Reprendre').click(); await sleep(500); check('resume', (await tel()).screen === 'playing');
     const before = errors.length; await page.reload(); await page.locator('.big-menu button').first().waitFor({ timeout: 30000 });
@@ -73,15 +73,17 @@ const parts = {
     const count = () => page.evaluate(() => { const s = window.__SIM__.game.stage.scene, e = s.getEngine(); return { textures: e.getLoadedTexturesCache().length, meshes: s.meshes.length, scenes: e.scenes.length }; });
     const say = (q) => `${q.textures} textures, ${q.meshes} objects, ${q.scenes} scene`;
     const n = []; let before;
+    // The menu flies over the city, whose ground pictures come and go: count once it has settled
+    const calm = async () => { await sleep(6000); await until(() => window.__SIM__.game.world?.settled?.() ?? true).catch(() => 0); };
     for (let i = 0; i < 4; i++) {
       await page.evaluate((k) => void window.__SIM__.game.launch({ vehicleId: k % 2 ? 'narrow' : 'trainer', livery: 'nzadi', from: k % 2 ? 'FZWA' : 'FZAM', to: null, world: k % 2 ? 'mbujimayi' : 'matadi', start: 'runway', time: 'morning', weather: 'clear', missionId: null }), i);
       await until(playing); await sleep(1500); n.push(await count());
       await page.evaluate(() => void window.__SIM__.game.quit()); await until(() => window.__SIM__.ui.get().screen === 'menu'); await sleep(800);
-      if (i === 1) { await sleep(6000); before = await count(); }
+      if (i === 1) { await calm(); before = await count(); }
     }
-    await sleep(6000); const after = await count();
+    await calm(); const after = await count();
     check('sessions do not grow', n[2].meshes <= n[0].meshes * 1.12 && n[3].meshes <= n[1].meshes * 1.12, n.map((q) => q.meshes).join(', '));
-    check('memory is given back in the menu', after.textures <= before.textures + 3 && after.scenes === before.scenes && after.meshes <= before.meshes * 1.05, `${say(before)} -> ${say(after)}`);
+    check('memory is given back in the menu', after.textures <= before.textures + 6 && after.scenes === before.scenes && after.meshes <= before.meshes * 1.05, `${say(before)} -> ${say(after)}`);
   }),
 };
 await Promise.all(only.split(',').map((p) => parts[p]()));

@@ -1,11 +1,13 @@
 import { game } from '@/game/Game';
 import { live, tel, ui } from '@/game/state';
 import { airportBy } from '@/nav/airports';
+import { gcCourse, gcKm } from '@/nav/geo';
 import type { RoadNetwork } from '@/world/RoadNetwork';
 import { atmo } from '@/weather/atmosphere';
 import type { World } from '@/world/World';
-import { drawAirports, drawCity, drawGround, drawLabels, drawPlane, drawRoute, drawScale, prepareChart, project, type ChartView } from './chart';
-import { COL, font } from './cluster';
+import { drawAirports, drawCity, drawGround, drawLabels, drawTowns, drawPlane, drawRoute, drawScale, prepareChart, project, type ChartView } from './chart';
+import type { Spot } from '@/world/spots';
+import { COL, font, sign } from './cluster';
 
 type C = CanvasRenderingContext2D;
 const N = 1024;
@@ -69,6 +71,21 @@ function taxiway(c: C, P: (x: number, z: number) => [number, number], w: number)
   c.stroke();
 }
 
+/** Where the flight ends: on the map when it is near, otherwise a flag on the rim, in its direction, with the distance. */
+function destination(c: C, cx: number, cy: number, r: number, k: number, h: number) {
+  const to = marks().to, F = game.world?.frame;
+  if (!to || !live.to || !F) return;
+  const a = gcCourse(live, to) - h, d = gcKm(live, to) * 1000 * k, out = d > r - 2, q = out ? r : d, x = cx + Math.sin(a) * q, y = cy - Math.cos(a) * q;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = COL.amber; c.strokeStyle = '#0d1013'; c.lineWidth = 2; c.lineJoin = 'round';
+  if (out) { c.save(); c.rotate(a); c.beginPath(); c.moveTo(0, -17); c.lineTo(7, -8); c.lineTo(-7, -8); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+  c.beginPath(); c.arc(0, 0, 9.5, 0, 7); c.fill(); c.stroke();
+  // Small flag inside the disc
+  c.fillStyle = '#0d1013'; c.fillRect(-3.6, -5.4, 1.7, 11); c.beginPath(); c.moveTo(-2, -5.4); c.lineTo(5, -2.6); c.lineTo(-2, 0.4); c.closePath(); c.fill();
+  c.restore();
+}
+
 let zoom = 900;
 /** Round heading-up map of the screen: streets near the ground, chart with the route higher up. */
 export function minimap(c: C, cx: number, cy: number, r: number, dt: number) {
@@ -102,11 +119,32 @@ export function minimap(c: C, cx: number, cy: number, r: number, dt: number) {
     drawAirports(c, P, v, 1e5, 1e5, { ...marks(), names: false });
   }
   taxiway(c, local, 3.5);
+  // Best known places around, then the destination, which always stays on the map: on the rim when it lies further
+  if (zoom < 9000) for (const s of w.spots ?? []) {
+    if (s.rank > (zoom < 3000 ? 2 : 1)) continue;
+    const [x, y] = local(s.x, s.z);
+    if (x * x + y * y > (r - 6) * (r - 6)) continue;
+    c.fillStyle = '#ffe2ae'; c.strokeStyle = 'rgba(13,16,19,.8)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); c.stroke();
+  }
   const T = live.target;
   if (T) { const [x, y] = local(T.x, T.z), d = Math.hypot(x, y), q = Math.min(1, (r - 9) / Math.max(d, 1)); c.fillStyle = COL.amber; c.strokeStyle = '#0d1013'; c.lineWidth = 2; c.beginPath(); c.arc(x * q, y * q, 5, 0, 7); c.fill(); c.stroke(); }
   c.restore();
+  // Names stay upright, above their dot
+  if (zoom < 9000) {
+    let n = 0;
+    const cs = Math.cos(h), sn = Math.sin(h), used: number[] = [];
+    for (const s of w.spots ?? []) {
+      if (s.rank > 1 || n > 2) continue;
+      const u = (s.x - tel.x) * k, v = (s.z - tel.z) * k, x = u * cs - v * sn, y = -(u * sn + v * cs);
+      if (Math.hypot(x, y) > r * 0.8 || used.some((q) => Math.abs(q - y) < 13)) continue;
+      used.push(y); n++;
+      c.font = font(10.5, true); c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(6,10,14,.85)'; c.fillStyle = '#ffe2ae';
+      c.strokeText(s.name, cx + x, cy + y - 7); c.fillText(s.name, cx + x, cy + y - 7);
+    }
+  }
   drawPlane(c, cx, cy, 0, 11);
   c.restore();
+  destination(c, cx, cy, r, k, h);
   // Rim with the north mark riding on it
   c.strokeStyle = 'rgba(244,246,247,.75)'; c.lineWidth = 2;
   c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
@@ -133,16 +171,41 @@ export function fullMap(c: C, W: number, H: number, v: ChartView) {
   const o = w.map && v.km < 700 ? overview(w) : null;
   if (o?.w) drawCity(c, P, w, o.el);
   if (v.km < 9 && w.roads) { large.need(w, F.x(v.lon), F.z(v.lat), v.km * 1500, 0.16); const [x, y] = at(large.x - large.span / 2, large.z + large.span / 2), [x1, y1] = at(large.x + large.span / 2, large.z - large.span / 2); c.drawImage(large.canvas, x, y, x1 - x, y1 - y); }
-  if (real) drawLabels(c, P, v, W, H);
+  if (real) { drawTowns(c, P, v, W, H); drawLabels(c, P, v, W, H); }
   if (live.route) drawRoute(c, P, live.route, { active: { done: live.done }, names: v.km < 4500 });
   if (real) drawAirports(c, P, v, W, H, { ...marks(), others: true });
   taxiway(c, at, 4);
-  if (v.km < 45) for (const l of w.landmarks) {
+  const used: [number, number, number][] = [];
+  if (v.km < 45) for (const l of w.spots ?? w.landmarks.map((q): Spot => ({ ...q, r: 200, rank: 1, kind: 'place' }))) {
+    if (l.rank > (v.km < 7 ? 3 : v.km < 16 ? 2 : 1)) continue;
     const [x, y] = at(l.x, l.z);
     if (x < 0 || y < 0 || x > W || y > H) continue;
-    c.fillStyle = '#ffe2ae'; c.fillRect(x - 3.5, y - 3.5, 7, 7);
-    if (v.km < 26) { c.font = font(12.5); c.textAlign = 'left'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(6,10,14,.85)'; c.lineJoin = 'round'; c.strokeText(l.name, x + 9, y + 4); c.fillText(l.name, x + 9, y + 4); }
+    c.fillStyle = l.kind === 'flyover' || l.kind === 'roundabout' ? COL.amber : '#ffe2ae';
+    c.beginPath(); if (l.kind === 'stop') c.arc(x, y, 2.6, 0, 7); else c.rect(x - 3.5, y - 3.5, 7, 7); c.fill();
+    c.font = l.rank === 1 ? font(13, true) : font(l.rank === 2 ? 12 : 11); c.textAlign = 'left';
+    const tw = c.measureText(l.name).width;
+    if (used.some(([u, q, e]) => Math.abs(q - y) < 14 && x + 9 < e && x + 9 + tw > u)) continue;
+    used.push([x + 9, y, x + 13 + tw]);
+    c.lineWidth = 3.5; c.strokeStyle = 'rgba(6,10,14,.85)'; c.lineJoin = 'round'; c.strokeText(l.name, x + 9, y + 4); c.fillText(l.name, x + 9, y + 4);
   }
+  // The destination never leaves the map: a flag on the edge shows where it lies
+  { const to = marks().to;
+    if (to) { const X = P.X(to.lon), Y = P.Y(to.lat), m = 46; let x = Math.max(m, Math.min(W - m, X)), y = Math.max(m + 40, Math.min(H - m - 40, Y));
+      // The list of way points covers a corner: the flag slides along its side, whichever is nearer
+      const L = document.querySelector<HTMLElement>('.legs'), lx = L ? L.offsetLeft + L.offsetWidth + 30 : 0, ly = L ? L.offsetTop + L.offsetHeight + 30 : 0;
+      if (x < lx && y < ly) { if (X > 0 && Y < 0 || ly > H - m - 40 || Y < 0 && lx - x < ly - y) x = lx; else y = ly; }
+      if (x !== X || y !== Y) {
+        const a = Math.atan2(Y - y, X - x);
+        c.save(); c.translate(x, y);
+        c.fillStyle = COL.amber; c.strokeStyle = '#0d1013'; c.lineWidth = 2;
+        c.save(); c.rotate(a); c.beginPath(); c.moveTo(28, 0); c.lineTo(15, 9); c.lineTo(15, -9); c.closePath(); c.fill(); c.stroke(); c.restore();
+        c.beginPath(); c.arc(0, 0, 13, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = '#0d1013'; c.fillRect(-4.8, -7, 2.2, 14); c.beginPath(); c.moveTo(-2.6, -7); c.lineTo(7, -3.4); c.lineTo(-2.6, 0.6); c.closePath(); c.fill();
+        c.restore();
+        const left = x > W / 2, s = `${to.name}  ${Math.round(gcKm(live, to))} km`;
+        c.font = sign(21, 700); c.textAlign = left ? 'right' : 'left'; c.lineWidth = 4; c.strokeStyle = 'rgba(6,10,14,.85)'; c.lineJoin = 'round';
+        c.strokeText(s, x + (left ? -34 : 34), y + 7); c.fillStyle = COL.white; c.fillText(s, x + (left ? -34 : 34), y + 7);
+      } } }
   drawPlane(c, P.X(live.lon), P.Y(live.lat), tel.heading, 14);
   drawScale(c, P, 24, H - 58);
 }

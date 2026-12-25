@@ -12,10 +12,10 @@ import { cruiseAltitude, FT } from '@/nav/plan';
 import { buildRoute, loadNav, navData, type Route } from '@/nav/route';
 import { isUnlocked, save } from '@/save/SaveManager';
 import { settings } from '@/settings/SettingsManager';
-import { isFighter, liveriesFor, tripFuel, tripTime, vehicleById, VEHICLES } from '@/vehicles/catalog';
+import { isFighter, liveriesFor, playTime, tripFuel, tripTime, vehicleById, VEHICLES } from '@/vehicles/catalog';
 import { FICTION_INFO } from '@/world/recipes';
 import { configure, Cta, Go, isFiction, picture, Step, TIME_LABEL, useBack, WEATHER_LABEL } from './bits';
-import { drawAirports, drawGround, drawLabels, drawRoute, drawScale, frameRoute, limitView, prepareChart, project, type ChartView } from './hud/chart';
+import { drawAirports, drawGround, drawLabels, drawTowns, drawRoute, drawScale, frameRoute, limitView, prepareChart, project, type ChartView } from './hud/chart';
 import { duration } from './hud/cluster';
 import { cityOnChart } from './hud/map';
 import { Icon } from './icons';
@@ -34,9 +34,9 @@ export function useNav() {
   useEffect(() => { prepareChart(); if (!ok) void loadNav().then(() => set(true)).catch(() => undefined); }, [ok]);
   return ok;
 }
-export function useRoute(a: AirportInfo | null, b: AirportInfo | null): Route | null {
+export function useRoute(a: AirportInfo | null, b: AirportInfo | null, reach?: number): Route | null {
   const ok = useNav();
-  return useMemo(() => (ok && a && b && a !== b ? buildRoute(a, b) : null), [ok, a, b]);
+  return useMemo(() => (ok && a && b && a !== b ? buildRoute(a, b, undefined, reach) : null), [ok, a, b, reach]);
 }
 
 /** The planning chart: drag to move, wheel or two fingers to zoom, a click on an airport chooses it. */
@@ -68,6 +68,7 @@ export function Chart({ from, to, route, barred, onPick }: { from: AirportInfo |
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawGround(c, q, s.v, w, h, 0.62);
       cityOnChart(c, q, s.v);
+      drawTowns(c, q, s.v, w, h);
       drawLabels(c, q, s.v, w, h);
       if (p.route) drawRoute(c, q, p.route, { names: s.v.km < 6500 });
       drawAirports(c, q, s.v, w, h, { from: p.from, to: p.to, hover: s.hover, barred: p.barred, others: true });
@@ -126,7 +127,7 @@ export function useAirports(q: string, near: AirportInfo | null) {
 }
 
 export function Planner() {
-  const c = useStore(ui, (s) => s.config), end = useStore(picking, (s) => s.end), from = airportBy(c.from), to = airportBy(c.to), route = useRoute(from, to), def = vehicleById(c.vehicleId), sp = def.spec, xp = useStore(save, (s) => s.xp), [step, setStep] = useState(0);
+  const c = useStore(ui, (s) => s.config), end = useStore(picking, (s) => s.end), from = airportBy(c.from), to = airportBy(c.to), def = vehicleById(c.vehicleId), route = useRoute(from, to, def.spec.range), sp = def.spec, xp = useStore(save, (s) => s.xp), [step, setStep] = useState(0);
   const fleet = useMemo(() => VEHICLES.filter((v) => isUnlocked(v.id)), [xp]);
   useEffect(() => { if (isFiction(ui.get().config.world)) configure({ from: 'FZAA' }); return () => picking.set({ end: null }); }, []);
   const barred = useMemo(() => (a: AirportInfo) => !!runwayProblem(sp, a), [sp]);
@@ -173,7 +174,7 @@ export function Planner() {
         {to && (
           <dl className="facts">
             <div><dt>{T('Distance')}</dt><dd className="num">{n0(km)} km, {n0(km / 1.852)} nm</dd></div>
-            <div><dt>{T('Estimated time')}</dt><dd className="num">{duration(tripTime(sp, km))}</dd></div>
+            <div><dt>{T('Estimated time')}</dt><dd className="num">{duration(settings.get().shortFlights ? playTime(sp, km) : tripTime(sp, km))}</dd></div>
             <div><dt>{T('Cruise altitude')}</dt><dd className="num">{height(cruiseAltitude(sp, from!, to))}</dd></div>
             <div><dt>{T('Fuel')}</dt><dd className="num">{figure((Math.min(fuel.total, sp.tank) / 1000).toFixed(1))} t</dd></div>
             <div><dt>{T('Way points')}</dt><dd title={via.map((f) => f.name).join(', ')}>{via.length ? via.slice(0, 6).map((f) => f.id).join('  ') + (via.length > 6 ? '…' : '') : T('Direct')}</dd></div>

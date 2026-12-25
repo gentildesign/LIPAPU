@@ -1,3 +1,4 @@
+import type { Spot } from '@/world/spots';
 import { T } from '@/core/i18n';
 import { createStore } from '@/core/store';
 import { createTelemetry, type CameraMode, type LaunchConfig } from '@/core/types';
@@ -96,7 +97,7 @@ export const live = {
   route: null as Route | null,
   leg: 1,
   /** Kilometres left, seconds left at the present speed, share of the route flown. */
-  left: 0, eta: 0, done: 0,
+  left: 0, eta: 0, wait: 0, done: 0,
   next: '', nextKm: 0, course: 0,
   /** Real seconds pass this many times faster. */
   warp: 1, warpMax: 1,
@@ -115,6 +116,9 @@ export const live = {
   /** The controller is waiting for the pilot to speak. */
   call: '',
   talking: false,
+  /** Place just reached, with the time it appeared, and the marks over the city: name, screen position, distance. */
+  spot: null as Spot | null, spotAt: 0,
+  marks: [] as { s: Spot; x: number; y: number; d: number }[],
   /** Black veil over the picture, 1 = full, and name of the cockpit control under the mouse. */
   fade: 0,
   hover: '' as string,

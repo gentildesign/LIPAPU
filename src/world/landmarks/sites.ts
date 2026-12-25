@@ -1,11 +1,17 @@
 import type { Geo, Kit, V3 } from '@/engine/Geo';
 import type { CityId } from '@/core/types';
+import { KINSHASA_SITES } from './kinshasa';
+import { PLACE_SITES, type Gathering, type Parked } from './places';
+import { INSTITUTION_SITES } from './institutions';
+import { CROSSING_SITES } from './crossings';
 
 /**
  * Landmarks modelled by hand, at their real coordinates and with their published heights. Shapes are simplified
  * interpretations, good enough to be recognised from the air and from a taxiway. Local axes: x along the façade,
  * z towards the front, y up; `ang` is the heading of the front.
  */
+export type Ground = (x: number, z: number) => number;
+
 export interface Site {
   id: string;
   name: string;
@@ -18,12 +24,27 @@ export interface Site {
   clear: number;
   /** Stands over water. */
   over?: boolean;
-  build: (k: Kit) => void;
-  /** Collision boxes: width, depth, height, x, z. */
-  solids?: [number, number, number, number?, number?][];
+  /**
+   * `ground` gives the height of the terrain at a local point, relative to the centre (for sites on a slope);
+   * `free` tells whether a local point is clear of every street.
+   */
+  build: (k: Kit, ground: Ground, free: (x: number, z: number) => boolean) => void;
+  /** Collision boxes: width, depth, height, x, z and an optional turn of the box itself. */
+  solids?: [number, number, number, number?, number?, number?][];
+  /** Trees planted with the model: kind, x, z, scale. */
+  trees?: ['shade' | 'mango' | 'palm' | 'bush', number, number, number][];
   /** Red obstruction lights. */
   beacons?: V3[];
   lamps?: () => [number, number, number, number, number, number, number][];
+  /** Open ground around the model that no invented house may take: x, z, radius. */
+  keep?: [number, number, number][];
+  /** Not drawn beyond this distance: squares made of small things. */
+  cull?: number;
+  /** Turning Ferris wheel: hub position, radius, heading of its axle, number of cabins. */
+  wheel?: { x: number; y: number; z: number; r: number; head: number; cabins: number };
+  /** Vehicles parked for good, and people standing about. */
+  cars?: Parked[];
+  crowd?: Gathering[];
 }
 
 const D = Math.PI / 180, P = (x: number, y: number, z: number): V3 => [x, y, z], TAU = Math.PI * 2;
@@ -261,8 +282,26 @@ const palaisCongres = (k: Kit) => {
   W.box(0, 18.6, 0, 122, 3.4, 98); W.box(0, 22, -6, 62, 9, 46);
 };
 const twins = (k: Kit) => {
-  for (const s of [-1, 1]) { shaft(k, s * 26, 0, 22, 30, 0, 106, 'verreBleu', 'blanc', 3.55, 3.6); k.to('blanc').box(s * 26, 106, 0, 24, 5, 32); k.to('verreClair').box(s * 26, 111, 0, 14, 5, 18); }
-  k.to('betonClair').box(0, -1, 0, 96, 13, 52); k.to('verreClair').box(0, 3, 0, 97, 6, 53);
+  // Two towers with waisted white frames, a dark glass front, a banded back and a slanted elliptical crown
+  const H = 108, N = 26, w = k.to('blanc'), gl = k.to('verreBleu'), bd = k.to('facTour');
+  for (const s of [-1, 1]) {
+    const X = s * 26, half = (t: number) => 11.2 - 2.1 * Math.sin(Math.PI * Math.min(1, t * 1.02)) + 0.9 * t * t, dep = (t: number) => 14.5 - 1.6 * Math.sin(Math.PI * t);
+    const sec = (t: number): V3[] => { const a = half(t), d = dep(t), y = t * H; return [P(X + a, y, -d), P(X + a, y, d * 0.35), ...Array.from({ length: 9 }, (_, i): V3 => { const q = (i / 8) * Math.PI; return P(X + Math.cos(q) * a, y, d * 0.35 + Math.sin(q) * d * 0.72); }), P(X - a, y, d * 0.35), P(X - a, y, -d)]; };
+    const rings = Array.from({ length: N + 1 }, (_, i) => sec(i / N));
+    for (let r = 0; r < N; r++) for (let j = 0; j < rings[0].length; j++) {
+      const j2 = (j + 1) % rings[0].length, a = rings[r][j], b = rings[r][j2], c = rings[r + 1][j2], d = rings[r + 1][j], back = j2 === 0, m = P(a[0] + b[0] - 2 * X, 0, a[2] + b[2]), L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      if (L > 0.01) (back ? bd : gl).quad(a, b, c, d, m, [0, a[1], L, d[1]]);
+    }
+    // White floor bands on the town side, white edges following the waist
+    for (let f = 1; f < 30; f++) { const t = (f * 3.6) / H, a = half(t), d = dep(t); w.box(X, f * 3.6, -d - 0.12, a * 1.5, 1.9, 0.35); if (f % 2) for (const e of [-1, 1]) w.box(X + e * (a + 0.12), f * 3.6, -d * 0.2, 0.35, 0.5, d * 1.05); }
+    for (const e of [-1, 1]) for (let r = 0; r < N; r++) { const t0 = r / N, t1 = (r + 1) / N; for (const z of [-1, 0.38]) w.beam(P(X + e * (half(t0) + 0.2), t0 * H, dep(t0) * z), P(X + e * (half(t1) + 0.2), t1 * H, dep(t1) * z), 0.9, 1.7); }
+    // Crown: plant room inside a ring cut on the slant
+    w.box(X, H, 0, 22, 1.2, 28); k.to('sombre').box(X, H + 1.2, 0, 15, 4, 18);
+    const n = 40, at = (i: number, r: number, top: boolean): V3 => { const a = (i / n) * TAU; return P(X + Math.cos(a) * 9.4 * r, top ? H + 7 - Math.sin(a) * 4.6 : H + 1.2, Math.sin(a) * 12.6 * r); };
+    for (let i = 0; i < n; i++) { const am = ((i + 0.5) / n) * TAU, o = P(Math.cos(am), 0, Math.sin(am)); w.quad(at(i, 1, false), at(i + 1, 1, false), at(i + 1, 1, true), at(i, 1, true), o); w.quad(at(i, 0.9, false), at(i + 1, 0.9, false), at(i + 1, 0.9, true), at(i, 0.9, true), P(-o[0], 0, -o[2])); w.quad(at(i, 0.9, true), at(i + 1, 0.9, true), at(i + 1, 1, true), at(i, 1, true), P(0, 1, 0)); }
+    k.to('metal').cyl(X, H + 5, -9, 0.12, 12, 6);
+  }
+  k.to('betonClair').box(0, -1, 0, 96, 9, 52); k.to('verreClair').box(0, 2.4, 0, 97, 4.4, 53);
 };
 const memorialBrazza = (k: Kit) => { const W = k.to('blanc'); W.box(0, -1, 0, 26, 3, 26); W.cyl(0, 2, 0, 9, 8, 32); ring(W, 0, 2, 0, 10.6, 8, 20, 0.45); W.cyl(0, 10, 0, 11.6, 1, 32); dome(W, 0, 11, 0, 9.4, 7, 32); W.cyl(0, 17.6, 0, 1, 3, 10); };
 
@@ -342,10 +381,14 @@ const cranes = (k: Kit) => { for (let i = 0; i < 5; i++) { const x = -120 + i * 
 const st = (h: number) => [[96, 72, h] as [number, number, number]];
 export const SITES: Partial<Record<CityId, Site[]>> = {
   kinshasa: [
+    ...KINSHASA_SITES,
+    ...PLACE_SITES,
+    ...INSTITUTION_SITES,
+    ...CROSSING_SITES,
     { id: 'sainteanne', name: 'Basilique Sainte-Anne', lat: -4.26846, lon: 15.28443, ang: 50 * D, flat: 46, clear: 44, build: sainteAnne, solids: [[34, 80, 26]] },
     { id: 'nabemba', name: 'Tour Nabemba', lat: -4.27216, lon: 15.28949, flat: 30, clear: 30, build: nabemba, solids: [[27, 27, 105]], beacons: [[0, 119, 0]] },
     { id: 'congres', name: 'Palais des Congrès de Brazzaville', lat: -4.2686, lon: 15.2581, ang: 142 * D, flat: 80, clear: 76, build: palaisCongres, solids: [[120, 96, 22]] },
-    { id: 'jumelles', name: 'Tours Jumelles de Mpila', lat: -4.24743, lon: 15.30421, ang: 14 * D, flat: 56, clear: 52, build: twins, solids: [[24, 32, 110, -26], [24, 32, 110, 26], [96, 52, 12]], beacons: [[-26, 117, 0], [26, 117, 0]] },
+    { id: 'jumelles', name: 'Tours Jumelles de Mpila', lat: -4.24743, lon: 15.30421, ang: 14 * D, flat: 56, clear: 52, build: twins, solids: [[23, 30, 116, -26], [23, 30, 116, 26], [96, 52, 8]], beacons: [[-26, 126, -9], [26, 126, -9]] },
     { id: 'sacrecoeur', name: 'Cathédrale du Sacré-Cœur de Brazzaville', lat: -4.27014, lon: 15.2739, ang: 120 * D, flat: 36, clear: 34, build: church({ l: 62, w: 15, h: 13, rise: 7, wall: 'brique', roof: 'tuile', trim: 'creme', towers: 2, th: 25, tw: 6, cap: 9, side: 5 }), solids: [[26, 62, 20]] },
     { id: 'brazza', name: 'Mémorial Savorgnan de Brazza', lat: -4.2785, lon: 15.27938, flat: 24, clear: 22, build: memorialBrazza, solids: [[24, 24, 17]] },
     { id: 'eboue', name: 'Stade Félix Éboué', lat: -4.26907, lon: 15.28549, ang: 40 * D, clear: 60, build: stadium(78, 58, 8, null) },

@@ -85,7 +85,7 @@ export class Game {
 
   private listen() {
     const c = this.canvas;
-    window.addEventListener('resize', () => this.engine?.resize());
+    window.addEventListener('resize', () => { this.engine?.resize(); this.stage?.applyScale(); });
     // Browsers only allow sound after a gesture
     const wake = () => { audio.unlock(); if (ui.get().screen === 'menu') audio.setMusic(true); };
     for (const e of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(e, wake, { passive: true });
@@ -98,7 +98,12 @@ export class Game {
     c.addEventListener('wheel', (e) => { if (ui.get().screen === 'menu') this.menu?.drag(0, 0, Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (ui.get().screen === 'playing') this.pause(); flushSave(); } });
     input.pads.onDisconnect = (n) => { toast(T('Controller disconnected: {0}', n), 'bad'); if (ui.get().screen === 'playing') this.pause(); };
-    input.pads.onConnect = (n) => toast(T('Controller connected: {0}', n), 'good');
+    input.pads.onConnect = (n) => {
+      // Every prompt on screen changes to the buttons of this pad
+      input.ui.set({ lastDevice: 'gamepad' });
+      const f = input.pads.state.get().active?.family;
+      toast(f === 'xbox' ? T('Xbox controller connected') : f === 'playstation' ? T('PlayStation controller connected') : T('Controller connected: {0}', n), 'good');
+    };
     c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost(); });
     c.addEventListener('webglcontextrestored', () => void this.contextRestored());
     window.addEventListener('offline', () => { if (ui.get().screen === 'loading') toast(T('You are offline: loading may stop'), 'bad'); });
@@ -166,7 +171,7 @@ export class Game {
   private settle(c: LaunchConfig): LaunchConfig {
     const m = c.missionId ? missionById(c.missionId) : null;
     let cfg = { ...c, missionId: m ? m.id : null };
-    if (m) cfg = { ...cfg, from: m.from, to: m.to, time: m.time, weather: m.weather, start: m.start };
+    if (m) cfg = { ...cfg, from: m.from, to: m.to, time: m.time, weather: m.weather, start: m.start === 'stand' && settings.get().shortFlights ? 'runway' : m.start };
     if (!isUnlocked(cfg.vehicleId)) cfg.vehicleId = m ? m.vehicle : 'narrow';
     if (!liveriesFor(vehicleById(cfg.vehicleId)).some((l) => l.id === cfg.livery)) cfg.livery = liveryFor(cfg.vehicleId);
     if (FICTION.includes(cfg.world as FictionId)) return { ...cfg, from: '', to: null };

@@ -61,7 +61,7 @@ export const WORDS = {
 export const PLACES: Record<string, string> = { FZAA: 'Kinshasa', FZAB: 'Ndolo', FCBB: 'Brazzaville', LFPG: 'De Gaulle', LFPO: 'Orly', HAAB: 'Addis-Abeba', HRYR: 'Kigali', HKJK: 'Nairobi', HKNW: 'Wilson', FZQA: 'Lubumbashi', FZNA: 'Goma', FZWA: 'Mbuji-Mayi', FZAM: 'Matadi' };
 /** En-route centres and cities whose name differs from the one of the airport. */
 const AREA: Record<string, string> = { FZAB: 'Kinshasa', LFPG: 'Paris', LFPO: 'Paris', HKNW: 'Nairobi' };
-export const CALLS = ['Motion', 'Nzadi', 'Lola', 'Léopard', 'Hexagone', 'Abyssinia', 'Savanna', 'Collines', 'Boyoma', 'Mbote', 'Ndolo École'];
+export const CALLS = ['Motion', 'Kongo Airways', 'Air Kongo', 'Léopard', 'Air Franse', 'Ethiopean', 'Kenia', 'RwandAyr', 'Kargolux', 'FlyKAA', 'Azky', 'Turkich', 'Mbote', 'Ndolo École'];
 
 const clean = (s: string) => s.replace(/^[\s,.:]+|[\s,.:]+$/g, '');
 /** Fills a template. Unknown slots are left out. */
@@ -86,7 +86,7 @@ export function sayAltitude(lang: RadioLang, ft: number): Say {
   const W = WORDS[lang], f = Math.round(ft / 100) * 100;
   if (f >= 10000) { const l = String(Math.round(f / 100)); return { t: `${W.level} ${l}`, k: [W.level, ...digits(lang, l)] }; }
   const th = Math.floor(f / 1000), h = (f % 1000) / 100;
-  return { t: `${lang === 'fr' ? String(f).replace(/\B(?=(\d{3})+$)/g, '\u202f') : f.toLocaleString('en-US')} ${W.feet}`, k: [...(th ? [...digits(lang, String(th)), W.thousand] : []), ...(h ? [...digits(lang, String(h)), W.hundred] : []), W.feet] };
+  return { t: `${lang === 'fr' ? String(f).replace(/\B(?=(\d{3})+$)/g, '\u202f') : f.toLocaleString('en-US')} ${W.feet}`, k: [...(th ? [...(th === 1 && lang === 'fr' ? [] : digits(lang, String(th))), W.thousand] : []), ...(h ? [...digits(lang, String(h)), W.hundred] : []), W.feet] };
 }
 export function sayWind(lang: RadioLang, dir: number, kt: number): Say {
   const W = WORDS[lang];
@@ -106,4 +106,14 @@ export function vocabulary(lang: RadioLang): string[] {
   const W = WORDS[lang], v = new Set<string>([...W.digits, W.L, W.C, W.R, W.decimal, W.level, W.thousand, W.hundred, W.feet, W.degrees, W.knots, W.calm, W.gnd, W.twr, W.dep, W.app, W.ctr, W.info, W.down, W.going, ...Object.values(W.wx), ...Object.values(PLACES), ...Object.values(AREA), ...CALLS]);
   for (const t of Object.values(TEMPLATES[lang])) for (const p of t.split(/\{\w+\}/)) for (const q of p.split(',')) { const c = clean(q); if (c) v.add(c); }
   return [...v];
+}
+
+/** What one side of the radio has to be able to say: the pilot asks and reads back, the controller does the rest. */
+export function roleVocabulary(lang: RadioLang, role: 'atc' | 'pilot'): string[] {
+  const W = WORDS[lang], v = new Map<string, string>(), add = (s: string) => { const k = s.toLowerCase(); if (s && !v.has(k)) v.set(k, s); }, pilot = role === 'pilot';
+  for (const [id, t] of Object.entries(TEMPLATES[lang])) if (/(Ask|Back)$/.test(id) === pilot && !(id === 'depShortBack' && !pilot)) for (const p of t.split(/\{\w+\}/)) for (const q of p.split(',')) add(clean(q));
+  for (const w of [pilot ? W.going : W.down, W.gnd, W.twr, W.dep, W.app, W.ctr, W.info, ...Object.values(PLACES), ...Object.values(AREA), ...CALLS]) add(w);
+  for (const w of [...W.digits, W.decimal, W.L, W.C, W.R, W.level, W.thousand, W.hundred, W.feet]) add(w);
+  if (!pilot) for (const w of [W.degrees, W.knots, W.calm, ...Object.values(W.wx)]) add(w);
+  return [...v.values()];
 }

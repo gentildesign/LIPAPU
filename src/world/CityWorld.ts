@@ -13,8 +13,8 @@ import { loadJson, loadPacked, dataUrl } from './data';
 import { decodeHeights, gridHeight, TerrainMesh, type HeightGrid } from './Terrain';
 import { RoadNetwork } from './RoadNetwork';
 import { RoadField } from './RoadField';
-import { BuildingField, packedSource } from './Buildings';
-import { quarterOf } from './cityStyles';
+import { BuildingField, packedSource, type BuildingRec } from './Buildings';
+import { quarterOf, type Quarter } from './cityStyles';
 import { createSignTexture } from './signs';
 import { Scatter } from './Scatter';
 import { createWater } from './Water';
@@ -25,9 +25,14 @@ import { buildEchangeur, PARK_A, PARK_B, parkTrees } from './landmarks/echangeur
 import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
+import { GROUNDS } from './landmarks/institutionsData';
+import { boulevard, lumumba } from './landmarks/boulevard';
+import { islands, rings, type Island } from './landmarks/islands';
+import { citySpots, type Spot, called } from './spots';
+import { ferrisWheel } from './landmarks/wheel';
 import { MatrixList } from './InstancePool';
 import type { Patch } from './Backdrop';
-import type { MapImage, Solid, World, WorldContext } from './World';
+import type { MapImage, Scenes, Solid, World, WorldContext } from './World';
 
 type P2 = [number, number];
 interface AptMeta { icao: string; x: number; z: number; y: number; runways: { n: string; a: P2; b: P2; width: number; surface?: string }[]; taxi: P2[][]; aprons: P2[][]; terminals: P2[][]; hangars: P2[][]; stands: P2[][] }
@@ -40,6 +45,8 @@ interface Meta {
   names: string[];
   districts: { name: string; p: P2[] }[];
   landmarks?: Mark[];
+  /** Bus stops with their names. */
+  stops?: { n: string; x: number; z: number }[];
   signals?: P2[];
   places: { n: string; x: number; z: number }[];
   airports: (AptMeta & { name?: string; ax: number; az: number; bx: number; bz: number })[];
@@ -66,6 +73,9 @@ export class CityWorld implements World {
   readonly signals: World['signals'];
   readonly attribution: string;
   readonly landmarks: World['landmarks'];
+  readonly spots: Spot[];
+  private isles: Island[] = [];
+  readonly scenes: Scenes;
   readonly density = 1;
   readonly map: MapImage;
   readonly patch: Patch;
@@ -118,7 +128,11 @@ export class CityWorld implements World {
     this.signals = meta.signals ?? [];
     this.map = { src: dataUrl(`${id}/overview.webp`), x0: -HALF, z0: -HALF, size: HALF * 2 };
     this.sites = (SITES[id] ?? []).map((s) => ({ ...s, x: this.frame.x(s.lon), z: this.frame.z(s.lat) }));
-    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: l.name, x: l.x, z: l.z })), ...this.sites.map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: called(l.name), x: l.x, z: l.z })), ...this.sites.filter((s) => s.name).map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    this.spots = citySpots(id, { landmarks: this.landmarks, marks: (meta.landmarks ?? []).filter((l) => l.id === 'market' || l.id === 'stadium'), stops: meta.stops, places: meta.places });
+    // Parked vehicles and gatherings of the landmarks, in world coordinates, then the bus stops of the map
+    const place = (s: Site & { x: number; z: number }, x: number, z: number): [number, number] => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); return [s.x + x * c + z * n, s.z - x * n + z * c]; };
+    this.scenes = { cars: this.sites.flatMap((s) => (s.cars ?? []).map(([k, x, z, h]): Scenes['cars'][number] => [k, ...place(s, x, z), h + (s.ang ?? 0)])), crowds: this.sites.flatMap((s) => (s.crowd ?? []).map(([x, z, r, n]): Scenes['crowds'][number] => [...place(s, x, z), r, n])), stops: (meta.stops ?? []).map((p) => [p.x, p.z]) };
     this.patch = { height: (x, z) => gridHeight(this.grid, x, z), tint: (x, z) => { const i = Math.min(63, Math.max(0, Math.floor((x + HALF) / 1024))), j = Math.min(63, Math.max(0, Math.floor((z + HALF) / 1024))), k = (j * 64 + i) * 3, t = this.tint; return [t[k], t[k + 1], t[k + 2]]; } };
   }
   private scene: WorldContext['scene'];
@@ -133,11 +147,14 @@ export class CityWorld implements World {
       for (const l of marks) if (l.id in MONUMENTS && l.id !== 'market') flatten(grid, l.x, l.z, Math.max(l.w, l.d) * 0.62, Math.max(l.w, l.d) * 0.62 + 110, gridHeight(grid, l.x, l.z));
     }
     for (const s of this.sites) if (s.flat) flatten(grid, s.x, s.z, s.flat, s.flat + 90, Math.max(1, gridHeight(grid, s.x, s.z)));
+    // Large roundabouts lie flat
+    if (id === 'kinshasa') for (const r of rings(roads)) if (r.r > 9) flatten(grid, r.x, r.z, r.r + 40, r.r + 130, Math.max(1, gridHeight(grid, r.x, r.z)));
     this.defs = this.airportDefs();
     for (const d of this.defs) { if (d.runways.some((r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) > 1200)) clearApproaches(grid, d, 5000); flattenAirfield(grid, d); await breathe(); }
     const paved = this.defs.map((d) => airfieldMask(d, 6)), open = this.defs.map((d) => airfieldMask(d, 34)), onField = (x: number, z: number) => paved.some((p) => p(x, z));
     await breathe();
-    this.over = this.image(`${id}/overview.webp`);
+    // Strong devices get the wide picture of Kinshasa twice as sharp
+    this.over = this.image(`${id}/${id === 'kinshasa' && q.groundTiles > 1 ? 'far' : 'overview'}.webp`);
     const imgs = new Set(meta.images ?? kinImages());
     this.terrain = await TerrainMesh.create(scene, grid, 64, (i, j) => {
       const key = `${i}_${j}`;
@@ -154,12 +171,16 @@ export class CityWorld implements World {
     for (const d of this.defs) { const T = [...d.terminals].sort((a, b) => size(b) - size(a))[0]; if (T) for (const r of roads.roads) if (!r.paved && r.cls >= 4 && r.cls <= 6 && Math.hypot(r.p[0] - T[0][0], r.p[1] - T[0][1]) < 420) r.paved = true; }
     const height = (x: number, z: number) => this.height(x, z);
     this.roadField = new RoadField(scene, mats, roads, height, q.roadDistance);
+    this.roadField.posters = id === 'kinshasa';
     this.roadField.skip = (r, x, z) => (r.cls >= 3 && this.inPark(x, z, -4) && !r.e) || (r.cls >= 4 && onField(x, z));
     this.scatter = new Scatter(scene, mats, q.treeDistance, roads, height, id === 'paris' ? 'temperate' : id === 'addis' || id === 'nairobi' ? 'highland' : 'tropical');
-    this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : quarterOf(id, this.district(x, z)).green);
+    this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : this.quarter(x, z).green);
     // Footprints of the hand-made models, wings included
-    const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z; return Math.abs(dx * c - dz * n - ox) < w / 2 + m && Math.abs(dx * n + dz * c - oz) < d / 2 + m; });
-    this.scatter.avoid = (x, z) => open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5));
+    const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0, rot = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n - ox, lz = dx * n + dz * c - oz, cr = Math.cos(rot), nr = Math.sin(rot); return Math.abs(lx * cr - lz * nr) < w / 2 + m && Math.abs(lx * nr + lz * cr) < d / 2 + m; });
+    const kept = (s: Site & { x: number; z: number }, x: number, z: number) => !!s.keep && s.keep.some(([kx, kz, kr]) => (s.x + kx - x) ** 2 + (s.z + kz - z) ** 2 < kr * kr);
+    this.isles = id === 'kinshasa' ? islands(roads, (x, z, r) => this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < r + 25)) : [];
+    const inIsle = (x: number, z: number, m: number) => this.isles.some((i) => Math.abs(i.x - x) < 60 && Math.abs(i.z - z) < 60 && Math.hypot(i.x - x, i.z - z) < i.r + m);
+    this.scatter.avoid = (x, z) => inIsle(x, z, 1) || open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5) || kept(s, x, z));
     this.scatter.markets = marks.filter((l) => l.id === 'market').map((l) => ({ x: l.x, z: l.z, r: Math.max(l.w, l.d) / 2 }));
     this.roadField.onChunk = (k, c) => { this.scatter.roadChunk(k, c); this.onDeck?.(k, c?.deck ?? null); };
     await breathe();
@@ -171,14 +192,28 @@ export class CityWorld implements World {
     const replaced = marks.filter((l) => l.id in MONUMENTS || l.id === 'rtnc'), zones = this.defs.flatMap((d) => [...d.terminals, ...d.hangars]);
     // Houseboats and quays that the relief leaves under water
     const afloat = (b: { x: number; z: number; w: number; d: number; ang: number }) => { if (!this.isWater(b.x, b.z)) return false; const c = Math.cos(b.ang), n = Math.sin(b.ang); let wet = 0; for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) if (this.isWater(b.x + u * b.w * c - v * b.d * n, b.z + u * b.w * n + v * b.d * c)) wet++; return wet > 2; };
+    // Parks, camps and campuses: the empty ground on the map is really empty there
+    const closed = (kin ? GROUNDS : []).map((g) => { const p = Array.from({ length: g.length / 2 }, (_, i): [number, number] => [g[2 * i], g[2 * i + 1]]), xs = p.map((q) => q[0]), zs = p.map((q) => q[1]); return { p, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
     src.load = async (i, j) => {
       // Only what touches this square kilometre is worth testing against each of its buildings
       const cx = src.x0 + (i + 0.5) * src.size, cz = src.z0 + (j + 0.5) * src.size, touches = (x: number, z: number, r: number) => Math.abs(x - cx) < src.size / 2 + r + 60 && Math.abs(z - cz) < src.size / 2 + r + 60;
-      const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
-      return (await load(i, j)).filter((b) => !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), shut = closed.filter((g) => touches((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.max(g.x1 - g.x0, g.z1 - g.z0) / 2)), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
+      const list = (await load(i, j)).filter((b) => !inIsle(b.x, b.z, 2) && !(b.fictional && (open.some((p) => p(b.x, b.z)) || shut.some((g) => b.x > g.x0 && b.x < g.x1 && b.z > g.z0 && b.z < g.z1 && inPoly(g.p, b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      // Largest first: that is what stays when distant squares are thinned out
+      big.set(j * src.nx + i, list.filter((b) => Math.hypot(b.w, b.d) > 34));
+      return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
-    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => quarterOf(id, this.district(x, z)));
-    this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? list : null); };
+    // Large halls reach into the next squares: no tree may grow through them there either
+    const big = new Map<number, BuildingRec[]>(), reach = (t: number, c: number, list: BuildingRec[]) => {
+      const x = src.x0 + ((t % src.nx) * 4 + (c % 4) + 0.5) * 256, z = src.z0 + (Math.floor(t / src.nx) * 4 + Math.floor(c / 4) + 0.5) * 256, o = [...list];
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const b of big.get(t + v * src.nx + u) ?? []) {
+        const dx = Math.abs(b.x - x), dz = Math.abs(b.z - z), r = Math.hypot(b.w, b.d) / 2 + 128;
+        if ((dx > 128 || dz > 128) && dx < r && dz < r) o.push(b);
+      }
+      return o;
+    };
+    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => this.quarter(x, z), q.level === 'low' ? 0.7 : q.level === 'medium' ? 0.85 : 1);
+    this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? reach(t, c, list) : null); };
 
     for (const def of this.defs) { const ap = new Airport(scene, mats, def); this.airports.push(ap); this.solids.push(...ap.solids); await breathe(); }
     await this.buildLandmarks(ctx, breathe);
@@ -267,7 +302,7 @@ export class CityWorld implements World {
 
   private async buildLandmarks({ scene, mats }: WorldContext, breathe: () => Promise<void> | null) {
     const M = (n: string) => landmarkMaterial(mats, n), G = new GlowBatch(), t = this.tower;
-    const put = (name: string, kit: Kit, x: number, y: number, z: number, rot: number) => { for (const m of kit.build(name, scene, M)) { m.position.set(x, y, z); m.rotation.y = rot; m.receiveShadows = true; m.freezeWorldMatrix(); this.extra.push(m); } };
+    const put = (name: string, kit: Kit, x: number, y: number, z: number, rot: number, cull = 0) => { for (const m of kit.build(name, scene, M)) { if (cull) m.addLODLevel(cull, null); m.position.set(x, y, z); m.rotation.y = rot; m.receiveShadows = true; m.freezeWorldMatrix(); this.extra.push(m); } };
     if (t) {
       const k = new Kit(), { x, y, z } = t;
       buildEchangeur(k);
@@ -283,7 +318,7 @@ export class CityWorld implements World {
     }
     for (const l of (this.meta.landmarks ?? []) as Mark[]) {
       const fn = MONUMENTS[l.id];
-      if (!fn || Math.min(l.w, l.d) < 18 || (l.id === 'market' && l.x > 16000)) continue;
+      if (!fn || Math.min(l.w, l.d) < 18 || (l.id === 'market' && (l.x > 16000 || this.sites.some((s) => s.id === 'zando' && Math.hypot(s.x - l.x, s.z - l.z) < 120)))) continue;
       if (l.id === 'stadium' && Math.hypot(l.x + 2179, l.z - 1628) < 40) continue;
       const kit = new Kit(), gy = this.height(l.x, l.z);
       fn(kit, l.w, l.d);
@@ -298,11 +333,39 @@ export class CityWorld implements World {
     }
     for (const s of this.sites) {
       const kit = new Kit(), gy = Math.max(s.over ? 0 : -1e9, this.height(s.x, s.z));
-      s.build(kit);
-      put('lm_' + s.id, kit, s.x, gy, s.z, s.ang ?? 0);
-      for (const [w, d, h, ox = 0, oz = 0] of s.solids ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); this.solids.push({ x: s.x + ox * c + oz * n, y: gy, z: s.z - ox * n + oz * c, w, d, h, ang: -(s.ang ?? 0) }); }
+      const sc = Math.cos(s.ang ?? 0), sn = Math.sin(s.ang ?? 0);
+      s.build(kit, (x, z) => this.height(s.x + x * sc + z * sn, s.z - x * sn + z * sc) - gy, (x, z) => { const q = this.roads.nearest(s.x + x * sc + z * sn, s.z - x * sn + z * sc, 14, (r) => !r.tunnel && !r.e); return !q || q.dist > q.road.width / 2 + 1.5; });
+      put('lm_' + s.id, kit, s.x, gy, s.z, s.ang ?? 0, s.cull);
+      if (s.wheel) { const w = s.wheel; this.extra.push(...ferrisWheel(scene, M, s.x + w.x * sc + w.z * sn, gy + w.y, s.z - w.x * sn + w.z * sc, w.r, (s.ang ?? 0) + w.head, w.cabins)); }
+      for (const [w, d, h, ox = 0, oz = 0, rot = 0] of s.solids ?? []) this.solids.push({ x: s.x + ox * sc + oz * sn, y: gy, z: s.z - ox * sn + oz * sc, w, d, h, ang: -((s.ang ?? 0) + rot) });
+      if (s.trees) {
+        const T: Record<string, MatrixList> = {};
+        for (const [kind, tx, tz, k] of s.trees) { const x = s.x + tx * sc + tz * sn, z = s.z - tx * sn + tz * sc; (T[kind] ??= new MatrixList()).add(x, this.height(x, z), z, tx * 7, k); }
+        for (const n in T) this.scatter.pools[n as 'palm'].set(-2 - this.sites.indexOf(s), s.x, s.z, T[n].done());
+      }
       for (const [x, y, z] of s.beacons ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); G.add(s.x + x * c + z * n, gy + y, s.z - x * n + z * c, 1.4, 0.08, 0.04, 1.3, [0, 0, 0], -0.3); }
       for (const [x, y, z, r, g, b, k] of (atmo.night > 0.4 ? s.lamps?.() : null) ?? []) { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); G.add(s.x + x * c + z * n, gy + y, s.z - x * n + z * c, r, g, b, k); }
+      await breathe();
+    }
+    if (this.id === 'kinshasa') {
+      for (const i of this.isles) {
+        const y = this.height(i.x, i.z);
+        put('isle', i.kit, i.x, y, i.z, 0, 2600);
+        if (i.solid[0]) this.solids.push({ x: i.x, y, z: i.z, w: i.solid[0] * 2, d: i.solid[0] * 2, h: i.solid[1], ang: 0 });
+        if (atmo.night > 0.4) for (const [x, h, z] of i.lamps) G.add(i.x + x, y + h, i.z + z, 1.3, 0.9, 0.55, 1.1);
+        if (i.trees.length) { const m = new MatrixList(); for (const [, x, z, k] of i.trees) m.add(i.x + x, y, i.z + z, x * 7, k); this.scatter.pools.palm.set(-1000 - this.isles.indexOf(i), i.x, i.z, m.done()); }
+      }
+      await breathe();
+      for (const c of lumumba(this.roads, (x, z) => this.height(x, z))) { put('lumumba', c.kit, c.x, 0, c.z, 0, 4200); if (atmo.night > 0.4) for (const [x, y, z] of c.lamps) G.add(x, y, z, 1.3, 0.9, 0.55, 1.1); }
+      await breathe();
+      // Median, double lamps and palms of the Boulevard du 30 Juin
+      const bd = boulevard(this.roads, (x, z) => this.height(x, z));
+      put('bd30', bd.kit, 0, 0, 0, 0);
+      if (atmo.night > 0.4) for (const [x, y, z] of bd.lamps) G.add(x, y, z, 1.3, 0.9, 0.55, 1.1);
+      const cells = new Map<string, { x: number; z: number; m: MatrixList }>();
+      for (const [x, z, k] of bd.palms) { const i = Math.floor(x / 256), j = Math.floor(z / 256), key = i + ',' + j; let c = cells.get(key); if (!c) cells.set(key, (c = { x: (i + 0.5) * 256, z: (j + 0.5) * 256, m: new MatrixList() })); c.m.add(x, this.height(x, z), z, x * 7, k); }
+      let i = 0;
+      for (const c of cells.values()) this.scatter.pools.palm.set(-100 - i++, c.x, c.z, c.m.done());
       await breathe();
     }
     const g = G.build('beacons', scene);
@@ -310,7 +373,8 @@ export class CityWorld implements World {
   }
 
   private async buildRails({ scene, mats }: WorldContext, breathe: () => Promise<void> | null) {
-    const g = new Geo(), b = new Geo(), fine = this.id !== 'paris';
+    // A rail is 7 cm wide: only the cells around the viewer draw theirs, the ballast alone shows from afar
+    const cells = new Map<string, Geo>(), b = new Geo(), fine = this.id !== 'paris';
     for (const l of this.meta.rails) {
       for (let i = 0; i + 1 < l.length; i++) {
         const [ax, az] = l[i], [bx, bz] = l[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -320,12 +384,14 @@ export class CityWorld implements World {
           const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n, h0 = this.height(x0, z0) + 0.12, h1 = this.height(x1, z1) + 0.12;
           if (h0 < 0.2 || h1 < 0.2) continue;
           b.quad([x0 - nx * 1.6, h0, z0 - nz * 1.6], [x0 + nx * 1.6, h0, z0 + nz * 1.6], [x1 + nx * 1.6, h1, z1 + nz * 1.6], [x1 - nx * 1.6, h1, z1 - nz * 1.6], [0, 1, 0]);
-          if (fine) for (const s of [-0.53, 0.53]) g.beam([x0 + nx * s, h0 + 0.08, z0 + nz * s], [x1 + nx * s, h1 + 0.08, z1 + nz * s], 0.07, 0.14);
+          if (!fine) continue;
+          const key = Math.floor(x0 / 512) + '_' + Math.floor(z0 / 512), g = cells.get(key) ?? cells.set(key, new Geo()).get(key)!;
+          for (const s of [-0.53, 0.53]) g.beam([x0 + nx * s, h0 + 0.08, z0 + nz * s], [x1 + nx * s, h1 + 0.08, z1 + nz * s], 0.07, 0.14);
         }
       }
       await breathe();
     }
-    if (!g.empty) this.extra.push(g.mesh('rails', scene, mats.pbr('rail', '#6e6259', 0.45, 0.8)));
+    for (const g of cells.values()) { const m = g.mesh('rails', scene, mats.pbr('rail', '#6e6259', 0.45, 0.8)); m.addLODLevel(900, null); this.extra.push(m); }
     if (!b.empty) this.extra.push(b.mesh('ballast', scene, mats.pbr('ballast', '#5f564c', 0.95)));
   }
 
@@ -368,6 +434,15 @@ export class CityWorld implements World {
     return this.dc;
   }
 
+  /** Look of the district, by 32 m squares: thousands of houses ask for it while flying. */
+  private quarters = new Map<number, Quarter>();
+  quarter(x: number, z: number): Quarter {
+    const i = Math.round(x / 32), j = Math.round(z / 32), k = (i + 16384) * 32768 + j + 16384;
+    let q = this.quarters.get(k);
+    if (!q) this.quarters.set(k, (q = quarterOf(this.id, this.district(i * 32, j * 32))));
+    return q;
+  }
+
   /** Too high for street detail, which is then not streamed at all. */
   private high = false;
   update(x: number, z: number, y: number, budget: number) {
@@ -375,14 +450,17 @@ export class CityWorld implements World {
     this.streamImagery(x, z);
     const out = Math.max(Math.abs(x), Math.abs(z)) > HALF + 9000, agl = y - this.height(x, z);
     this.high = agl >= 900 || out;
+    // Roads, houses then plants share the time of the frame; each still moves on a little when the others are busy
+    const t0 = performance.now(), left = () => budget - (performance.now() - t0);
     if (!this.high) this.roadField.update(x, z, budget * 0.5);
-    this.buildings.update(x, z, budget);
+    this.buildings.update(x, z, Math.max(budget * 0.25, left()));
     const off = this.id === 'kinshasa' ? 16 : 32;
     if (agl < 900 && !out) this.scatter.fillEmpty(x, z, (ci, cj) => !(`${Math.floor(ci / 4) + off}_${Math.floor(cj / 4) + off}` in this.meta.tiles) && Math.abs(ci) < 126 && Math.abs(cj) < 126);
-    this.scatter.update(x, z);
+    this.scatter.work(x, z, agl, Math.max(budget * 0.1, left()));
+    this.scatter.update(x, z, agl);
   }
   settled() {
-    return (this.high || this.roadField.ready) && this.buildings.loadedOnce;
+    return (this.high || this.roadField.ready) && this.buildings.loadedOnce && this.scatter.idle;
   }
 
   dispose() {

@@ -1,3 +1,4 @@
+import { settle, sheetScale } from '@/engine/canvas';
 import type { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -191,9 +192,10 @@ export class Airport {
   }
 
   private material(): PBRMaterial {
-    const digits = new DynamicTexture('rwyDigits', { width: 2048, height: 512 }, this.scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+    const q = sheetScale(), digits = new DynamicTexture('rwyDigits', { width: 2048 * q, height: 512 * q }, this.scene, true, Texture.TRILINEAR_SAMPLINGMODE);
     this.tex.push(digits);
     const c = digits.getContext() as unknown as CanvasRenderingContext2D;
+    c.scale(q, q);
     c.fillStyle = '#000';
     c.fillRect(0, 0, 2048, 512);
     c.fillStyle = '#fff';
@@ -201,7 +203,7 @@ export class Airport {
     c.textBaseline = 'middle';
     c.font = '900 230px "Arial Narrow", Arial, sans-serif';
     this.def.runways.slice(0, 4).flatMap((r) => r.n.split('/')).forEach((t, k) => { const L = t.replace(/\d/g, ''), x = 256 + (k % 4) * 512, y = k < 4 ? 0 : 256; c.fillText(t.replace(/[LRC]/, ''), L ? x - 70 : x, y + 138, 230); if (L) c.fillText(L, x + 120, y + 138, 130); });
-    digits.update(true);
+    settle(digits);
     const mat = this.mats.pbr('airport_' + this.def.icao + '@' + this.def.icao, '#ffffff', 0.9, 0, (m) => { m.specularIntensity = 0.5; m.backFaceCulling = false; });
     const asp = this.mats.texture('asphalt'), con = this.mats.texture('concrete');
     new SurfacePlugin(mat, {
@@ -366,7 +368,7 @@ export class Airport {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(this.def.sign, 1024, 68, 1980);
-    t.update(true);
+    settle(t);
     const K = new Kit(), g = K.to('s'), ux = Math.sin(h) * side, uz = Math.cos(h) * side, nx = Math.cos(h) * side, nz = -Math.sin(h) * side;
     // Reads left to right for someone standing outside
     g.quad([x - ux * W / 2, y - 1.6, z - uz * W / 2], [x + ux * W / 2, y - 1.6, z + uz * W / 2], [x + ux * W / 2, y + 1.6, z + uz * W / 2], [x - ux * W / 2, y + 1.6, z - uz * W / 2], [nx, 0, nz]);

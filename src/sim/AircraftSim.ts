@@ -152,6 +152,10 @@ export class AircraftSim {
     this.body.setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, { x: this.inertia.x, y: this.inertia.y, z: this.inertia.z }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
 
+  /** Pitch trim: shifts the flight path held while the stick is free, small steps in radians (cockpit trim wheels). */
+  trim(d: number) {
+    this.gammaHold = clamp(this.gammaHold + d, -0.3, 0.3);
+  }
   enginesOn() {
     this.running.fill(true);
     this.starting.fill(0);
@@ -259,7 +263,7 @@ export class AircraftSim {
       } else {
         const want = this.running[i] && !this.crashed ? 0.22 + 0.78 * (this.reverse > 0.5 ? 0.75 : this.power) : 0;
         // Turbines are lazy near idle and quick once they turn fast
-        const rate = (0.772 / s.spool) * (want > this.n1[i] ? 0.45 + this.n1[i] : 1.05);
+        const rate = (0.772 / s.spool) * (this.assist === 'advanced' ? 1 : 1.5) * (want > this.n1[i] ? 0.45 + this.n1[i] : 1.05);
         this.n1[i] = approach(this.n1[i], want, rate * dt * (this.running[i] ? 1 : 0.35));
       }
     }
@@ -315,7 +319,7 @@ export class AircraftSim {
       const flat = s.flat ? Math.pow(Math.min(1, density(h) / density(s.flat)), 1.05) : sigma;
       thrust = Math.min(s.thrust * Math.pow(k01, 0.75) * Math.sqrt(sigma), (0.84 * s.shaft * k01 * flat) / Math.max(V, 12)) - (this.anyRunning ? (1 - k01) * q * s.area * 0.004 : q * s.area * 0.006);
     }
-    this.flow = this.anyRunning ? (s.power === 'jet' ? Math.max(thrust, 0) * 1.6e-5 * (1 + this.reheat * 1.6) + s.thrust * 6e-7 : s.shaft * (0.09 + 0.91 * k01) * (0.3 / 3.6e6)) : 0;
+    this.flow = this.anyRunning ? (s.power === 'jet' ? Math.max(thrust * 1.6e-5 * (1 + this.reheat * 1.6), s.thrust * 9e-7) : s.shaft * (0.09 + 0.91 * k01) * (0.3 / 3.6e6)) : 0;
     this.reverse = !this.light && !this.fighter && this.onGround && this.spoilersOut && this.throttle < 0.05 && this.speed > 25 ? 1 : approach(this.reverse, 0, dt * 2);
     const Tn = (this.reverse > 0.5 ? -0.42 : 1) * thrust;
     const fx = lx * L - ix * D + R.x * Y + F.x * Tn, fy = ly * L - iy * D + R.y * Y + F.y * Tn, fz = lz * L - iz * D + R.z * Y + F.z * Tn;
@@ -329,8 +333,10 @@ export class AircraftSim {
     let pc = c.pitch, rc = c.roll, yc = c.yaw;
     if (this.crashed) pc = rc = yc = 0;
     if (cmd) pc = rc = 0;
-    const maxPitch = Math.min(s.pitchRate * sens, (s.gLimit * G) / Math.max(V, 45)) * (pc < 0 ? 0.7 : 1);
-    let wp = pc * maxPitch, wr = rc * s.rollRate * sens * clamp(0.4 + auth * 0.6, 0, 1), wy = yc * s.yawRate * sens;
+    // By hand the aircraft answers quickly; the autopilot keeps its own gentle rates
+    const nimble = cmd || this.onGround ? 1 : adv ? 1.1 : this.fighter ? 1.15 : 1.4;
+    const maxPitch = Math.min(s.pitchRate * sens * nimble, (s.gLimit * G) / Math.max(V, 45)) * (pc < 0 ? 0.7 : 1);
+    let wp = pc * maxPitch, wr = rc * s.rollRate * sens * nimble * clamp(0.4 + auth * 0.6, 0, 1), wy = yc * s.yawRate * sens;
     const cosR = Math.cos(this.rollAng), sinR = Math.sin(this.rollAng), upright = cosR > 0.1 && Math.abs(this.pitchAng) < 1.2;
     const gamma = Math.atan2(this.vel.y, Math.hypot(this.vel.x, this.vel.z));
     this.airTime = this.onGround ? 0 : this.airTime + dt;
@@ -372,7 +378,7 @@ export class AircraftSim {
     if (past > 0) { wp -= past * 0.5 * auth; wr += past * n(8, 2.5) * 3 + past * Math.sin(this.t * 1.7) * 0.25; }
     // Tail strike guard on the runway
     if (this.onGround && !this.fighter && this.pitchAng > 0.15 && wp > 0) wp = Math.min(wp, (0.19 - this.pitchAng) * 1.5);
-    const k = s.response, av = this.angVel;
+    const k = s.response * (1 + (nimble - 1) * 1.1), av = this.angVel;
     // Weathervane stability keeps the nose on the airflow
     const bz = this.beta * clamp(auth, 0, 1.2) * (this.fighter ? 2.4 : 1.2), wob = turb * 0.35;
     let tp = (-wp - av.x) * k * auth, ty = (wy - av.y) * k * 0.9 * auth + bz, tr = (-wr - av.z) * k * auth;

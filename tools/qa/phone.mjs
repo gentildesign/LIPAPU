@@ -1,4 +1,4 @@
-// The game on several phones, held upright and sideways: node tools/qa/phone.mjs [out name] [view: chase|cockpit|cabin] [aircraft] [only size]
+// The game on several phones, held upright and sideways: node tools/qa/phone.mjs [out name] [view: chase|cockpit] [aircraft] [only size]
 // Checks that the page always lies sideways, that no control covers another, and that the stick follows the thumb.
 import path from 'node:path';
 import sharp from 'sharp';
@@ -20,7 +20,7 @@ const one = async ([label, w, h]) => {
     if (size.w < size.h || size.cw < size.ch) say.push('NOT SIDEWAYS ' + JSON.stringify(size));
     await page.evaluate((c) => { const S = window.__SIM__; S.save.set({ xp: 1e6 }); S.input.ui.set({ lastDevice: 'touch' }); S.game.launch({ ...S.ui.get().config, missionId: null, from: 'FZAB', to: 'HRYR', vehicleId: c, start: 'air', time: 'afternoon', weather: 'clear' }); }, craft);
     await page.waitForFunction(() => window.__SIM__.ui.get().screen === 'playing', null, { timeout: 70000 });
-    if (view !== 'chase') await page.evaluate((v) => window.__SIM__.input.press(v), { cockpit: 'view1', cabin: 'view2' }[view]);
+    if (view !== 'chase') await page.evaluate((v) => window.__SIM__.input.press(v), { cockpit: 'view1' }[view]);
     await sleep(2500); await shot('flight');
     const R = await page.evaluate(() => {
       const w = document.documentElement.clientWidth, t = matchMedia('(pointer: coarse) and (orientation: portrait)').matches;

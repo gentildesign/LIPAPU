@@ -1,7 +1,9 @@
+import { settle } from '@/engine/canvas';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { hex, type Materials } from '@/engine/Materials';
 import { atmo } from '@/weather/atmosphere';
+import { kinMaterial } from './kinMaterials';
 
 export function landmarkMaterial(M: Materials, n: string): PBRMaterial {
   const tex = (key: string, color: string, t: string, rough: number, scale = 0.2) => M.pbr(key, color, rough, 0, (m) => { const x = M.texture(t).clone(); x.uScale = x.vScale = scale; m.albedoTexture = x; });
@@ -44,11 +46,12 @@ export function landmarkMaterial(M: Materials, n: string): PBRMaterial {
     case 'terre': return M.pbr('lTerre', '#a4593c', 0.85);
     case 'dome': return M.lamp('lDome', '#8fd0ff', () => 0.05 + atmo.night * 0.9);
     case 'domeV': return M.pbr('lDomeV', '#c8d4d8', 0.25, 0.2, (m) => { m.emissiveColor = hex('#9adcff'); M.scene.onBeforeRenderObservable.add(() => { m.emissiveIntensity = atmo.night * 0.7; }); });
+    case 'facTour': return M.pbr('lFacTour', '#1d2a34', 0.2, 0.4, (m) => { m.emissiveColor = hex('#ffdca0'); M.scene.onBeforeRenderObservable.add(() => { m.emissiveIntensity = atmo.night * 0.2; }); });
     case 'rouge': return M.pbr('lRouge', '#a8241c', 0.55);
     case 'vert': return M.pbr('lVert', '#2f7a3d', 0.7);
     case 'lave': return M.pbr('lLave', '#2c2825', 0.95);
     case 'magma': return M.lamp('lMagma', '#ff4a10', () => 1.2 + atmo.night * 3);
-    default: return M.pbr('lDef', '#999999', 0.8);
+    default: return kinMaterial(M, n) ?? M.pbr('lDef', '#999999', 0.8);
   }
 }
 
@@ -62,6 +65,5 @@ export function flagTexture(M: Materials): DynamicTexture {
   c.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 17 : 44; c.lineTo(62 + r * Math.cos(a), 62 + r * Math.sin(a)); }
   c.fill();
-  t.update(true);
-  return t;
+  return settle(t);
 }

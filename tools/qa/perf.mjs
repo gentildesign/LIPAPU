@@ -2,12 +2,12 @@
 // Run it alone: anything else using the graphics card falsifies the figures.
 import { open, sleep } from './browser.mjs';
 const CFG = {
-  // On the runway of N'Djili, in the air over Gombe, over Paris, in the rain at night, cabin of the largest aircraft
+  // On the runway of N'Djili, in the air over Gombe, over Paris, in the rain at night, cockpit of the largest aircraft
   runway: { vehicleId: 'narrow', from: 'FZAA', world: 'kinshasa', time: 'afternoon', weather: 'clear', hold: 'ShiftLeft' },
   gombe: { vehicleId: 'trainer', from: 'FZAB', world: 'kinshasa', time: 'afternoon', weather: 'cloudy', start: 'air' },
   paris: { vehicleId: 'narrow', from: 'LFPO', world: 'paris', time: 'sunset', weather: 'cloudy', start: 'air' },
   rain: { vehicleId: 'atr', from: 'FZAB', world: 'kinshasa', time: 'night', weather: 'rain', start: 'stand' },
-  cabin: { vehicleId: 't300', from: 'FZAA', world: 'kinshasa', time: 'afternoon', weather: 'clear', start: 'stand', view: 'Digit2' },
+  liner: { vehicleId: 't300', from: 'FZAA', world: 'kinshasa', time: 'afternoon', weather: 'clear', start: 'stand', view: 'Digit1' },
 };
 const { preview } = await import('vite'), server = await preview({ logLevel: 'error', preview: { port: 4187 } });
 for (const a of process.argv.slice(2)) {

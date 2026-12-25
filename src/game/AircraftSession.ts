@@ -6,6 +6,7 @@ import { dec, T } from '@/core/i18n';
 import { approach, clamp, clamp01, MS_TO_KT, smoothstep, wrapPi } from '@/core/math';
 import type { AssistLevel, LaunchConfig } from '@/core/types';
 import { Trail } from '@/effects/Effects';
+import { CrashFx } from '@/effects/Crash';
 import { Beacon, PathRibbon } from '@/effects/Guides';
 import type { Stage } from '@/engine/Stage';
 import { input } from '@/input/InputManager';
@@ -17,13 +18,16 @@ import { addStats, logLanding, type Snapshot } from '@/save/SaveManager';
 import { settings } from '@/settings/SettingsManager';
 import { AircraftSim, rot } from '@/sim/AircraftSim';
 import { Autopilot } from '@/sim/Autopilot';
-import { burnPerKm, isFighter, tripFuel, type AircraftSpec } from '@/vehicles/catalog';
+import { AircraftSystems, FAMILY } from '@/sim/systems/Systems';
+import type { CockpitApi, CockpitBus } from '@/vehicles/cockpits/core/types';
+import { burnPerKm, cruiseWait, isFighter, tripFuel, type AircraftSpec } from '@/vehicles/catalog';
 import { StreetLife } from '@/traffic/StreetLife';
 import { AirlinerModel } from '@/vehicles/models/airliner';
 import { FighterModel } from '@/vehicles/models/fighter';
 import { atmo } from '@/weather/atmosphere';
 import type { Airport, RunwayEnd, Stand } from '@/world/Airport';
 import { Apron } from '@/world/Apron';
+import { buildingHeight, type BuildingRec } from '@/world/Buildings';
 import type { World } from '@/world/World';
 import { FWD, UP } from './axes';
 import type { Earth } from './Earth';
@@ -33,15 +37,19 @@ import { live, mission, radio, tel, toast, ui } from './state';
 const v = new Vector3();
 const CRASH_TEXT = { terrain: T('You hit the ground'), water: T('You hit the water'), building: T('You hit a building'), gear: T('Landing without gear'), hard: T('The landing was too hard') };
 const PHASE_TEXT: Record<Phase, string> = { stand: T('At the stand'), taxi: T('Taxi'), hold: T('Holding point'), takeoff: T('Take-off'), climb: T('Climb'), cruise: T('Cruise'), descent: T('Descent'), approach: T('Approach'), rollout: T('Landing roll'), taxiin: T('Taxi to stand'), parked: T('Parked') };
-const WARPS = [1, 2, 4, 8, 16, 32, 64];
+const WARPS = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 /** Physics runs up to this many times faster; beyond it the aircraft is carried along its track. */
 const REAL = 8;
+const short = () => settings.get().shortFlights;
 const kts = (m: number) => Math.round((m * MS_TO_KT) / 5) * 5;
 const feet = (m: number) => { const s = String(Math.round((m * FT) / 100) * 100); return s.replace(/\B(?=(\d{3})+$)/g, '\u202f'); };
 
 /** One civil flight, from the stand to the stand, or a free flight in any aircraft. */
 export class AircraftSession extends Session {
   readonly sim: AircraftSim;
+  /** Simplified aircraft systems and interactive cockpit, for the aircraft that have one. */
+  readonly sys: AircraftSystems | null = null;
+  readonly cockpit: CockpitApi | null = null;
   readonly auto: Autopilot;
   readonly model: AirlinerModel | FighterModel;
   readonly spec: AircraftSpec;
@@ -72,6 +80,13 @@ export class AircraftSession extends Session {
   private stand: Stand | null = null;
   lights = true;
   private crashT = 0;
+  /** Fire, smoke, debris and fallen buildings left by a crash. */
+  private wreck: CrashFx;
+  /** Velocity on the last frame before a crash: the impact itself has already slowed the aircraft down. */
+  private preVel = new Vector3();
+  private exploded = false;
+  /** Where the aircraft blew up: the camera stays on it while the fire burns. */
+  private blast = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   private tick = 0;
   warp = 1;
   /** Values chosen by the pilot on the autopilot panel; null = managed by the flight computer. */
@@ -99,6 +114,11 @@ export class AircraftSession extends Session {
   private counted = false;
   private left = 0;
   private toDescent = 999;
+  /** Short flights: the game sets the speed of time by itself, until the pilot takes it over for the current phase. */
+  private paceT = 0;
+  private paceHand: Phase | null = null;
+  private cruiseK = 0;
+  private paced = false;
   private readonly fuel0: number;
   private readonly qt = new Quaternion();
 
@@ -110,7 +130,7 @@ export class AircraftSession extends Session {
     const to = airportBy(cfg.to);
     this.to = this.from && to !== this.from ? to : null;
     if (this.to) {
-      this.route = buildRoute(this.from!, this.to);
+      this.route = buildRoute(this.from!, this.to, undefined, s.range);
       this.track = new RouteTracker(this.route);
       if (spot) this.track.locate(spot);
       earth.destination = this.to.world;
@@ -174,20 +194,30 @@ export class AircraftSession extends Session {
     this.model = this.jet ? new FighterModel(scene, stage.mats, this.def) : new AirlinerModel(scene, stage.mats, this.def, 'player', cfg.livery);
     this.rig.modes = this.model.modes;
     if (!this.rig.modes.includes(this.rig.mode)) this.rig.setMode('chase');
+    // --- interactive cockpit and its simplified systems
+    const fam = FAMILY[this.def.id], ck = this.model.interactive ?? null;
+    if (fam && ck) {
+      this.cockpit = ck;
+      this.sys = new AircraftSystems(fam, s);
+      this.sys.prepare(S.anyRunning ? 'running' : 'ready');
+      ck.connect(this.bus());
+    }
     this.dress(W, keep);
     this.trails = [1, -1].map(() => new Trail(scene, 90, 1.6, this.jet ? 0.1 : 0.12, this.jet ? 0.7 : 0.9, [0.95, 0.96, 1, this.jet ? 0.55 : 0.4], 0.03));
     if (this.jet) this.smoke = new Trail(scene, 260, 14, 0.7, 5, [1, 0.72, 0.42, 0.75], 0.07);
     this.ribbon = new PathRibbon(scene, 46, 1.5, [1, 0.66, 0.14, 0.75], 420);
     this.beacon = new Beacon(scene, 9, 60, [1, 0.66, 0.14, 0.4]);
+    this.wreck = new CrashFx(scene, stage.mats, earth.ground, stage.q.level === 'low');
 
     S.onEvent = (k, ev) => this.event(k, ev);
     this.ph.onStep = (dt) => { S.step(dt); if ((this.tick++ & 1) === 0) this.auto.update(dt * 2); S.burn(dt); };
     this.ph.onAfterStep = () => S.after();
     this.ph.onImpact = (i) => { if (!S.crashed && i.kind !== 'terrain' && S.speed > 6 && i.force > S.mass * 12) S.crash('building'); };
-    earth.onMove = (dx, dy, dz) => { S.shift(dx, dy, dz, G); this.rig.shift(dx, dy, dz); this.puffs.clear(); for (const t of this.trails) t.clear(); this.smoke?.clear(); this.land = null; this.arrival = null; this.stand = null; live.target = null; };
-    earth.onWorld = (w) => { this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
+    earth.onMove = (dx, dy, dz) => { S.shift(dx, dy, dz, G); this.rig.shift(dx, dy, dz); this.puffs.clear(); this.wreck.shift(dx, dy, dz); this.blast.x += dx; this.blast.y += dy; this.blast.z += dz; for (const t of this.trails) t.clear(); this.smoke?.clear(); this.land = null; this.arrival = null; this.stand = null; live.target = null; };
+    earth.onWorld = (w) => { this.wreck.reset(); this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
     input.setContext('aircraft');
-    input.onCanvasClick = (px, py) => { if (this.rig.mode === 'cockpit') { const a = this.model.pick(px, py); if (!a) return; audio.play('switch'); if (a.act) input.press(a.act); else if (a.knob) this.knob(...a.knob); } };
+    input.grab = this.cockpit ? { down: (x, y, b) => this.rig.mode === 'cockpit' && this.cockpit!.down(x, y, b), move: (dx, dy, x, y) => this.cockpit!.move(dx, dy, x, y), up: (x, y, c) => this.cockpit!.up(x, y, c), wheel: (x, y, d) => this.rig.mode === 'cockpit' && this.cockpit!.wheel(x, y, d) } : null;
+    input.onCanvasClick = null;
     audio.setVehicle(this.def);
     Object.assign(live, { route: this.route, from: this.from?.city ?? '', to: this.to?.city ?? '', cruise: this.cruise });
     this.steps = this.objectives();
@@ -306,8 +336,8 @@ export class AircraftSession extends Session {
       if (!s.fixedGear) out.push({ text: T('Raise the landing gear'), keys: ['gear'], done: () => !S.gearDown || S.agl > 900 });
       out.push({ text: T('Retract the flaps'), hint: T('Above {0} kt, step by step.', kts(S.vRotate * 1.25)), keys: ['flapsUp'], done: () => S.flapIndex === 0 || this.phase === 'approach' });
       const long = this.route!.km > 280;
-      out.push({ text: T('Follow the route to {0}', dst.city), hint: long ? T('Autopilot on, then let time run faster in cruise.') : T('The autopilot can follow the line on the map.'), keys: long ? ['autopilot', 'warpUp'] : ['autopilot', 'pitch', 'roll'], done: () => this.toDescent < 0 || this.phase === 'approach' || !!this.landing });
-    } else if (this.phase !== 'approach') out.push({ text: T('Follow the route to {0}', dst.city), hint: T('Autopilot on, then let time run faster in cruise.'), keys: ['autopilot', 'warpUp'], done: () => this.toDescent < 0 || this.phase === 'approach' || !!this.landing });
+      out.push({ text: T('Follow the route to {0}', dst.city), hint: short() ? T('Autopilot on: the flight then goes fast by itself.') : long ? T('Autopilot on, then let time run faster in cruise.') : T('The autopilot can follow the line on the map.'), keys: long ? ['autopilot', 'warpUp'] : ['autopilot', 'pitch', 'roll'], done: () => this.toDescent < 0 || this.phase === 'approach' || !!this.landing });
+    } else if (this.phase !== 'approach') out.push({ text: T('Follow the route to {0}', dst.city), hint: short() ? T('Autopilot on: the flight then goes fast by itself.') : T('Autopilot on, then let time run faster in cruise.'), keys: ['autopilot', 'warpUp'], done: () => this.toDescent < 0 || this.phase === 'approach' || !!this.landing });
     if (this.phase !== 'approach') {
       out.push({ text: T('Descend towards {0}', dst.city), hint: T('Reduce thrust and let the nose drop by three degrees.'), keys: ['throttle', 'pitch'], done: () => this.phase === 'approach' || !!this.landing });
       out.push({ text: T('Line up with the runway'), hint: T('Join the extended centre line. The approach mode does it for you.'), keys: ['approach', 'roll'], target: () => { const L = this.land; if (!L) return null; const d = L.dist * 0.8; return { x: L.x - Math.sin(L.heading) * d, y: Math.min(L.alt, L.y + (d + 300) * 0.0524), z: L.z - Math.cos(L.heading) * d, label: T('Final {0}', L.name) }; }, done: () => this.established || !!this.landing });
@@ -322,9 +352,11 @@ export class AircraftSession extends Session {
       return false;
     } });
     out.push({ text: T('Slow down'), hint: this.jet || s.cls === 'light' ? '' : T('Spoilers with the throttle closed also open the thrust reversers.'), keys: ['spoilers', 'wheelBrake'], done: () => S.speed < 11 });
+    this.success = T('Welcome to {0}', dst.city);
+    // Short flights end on the runway, once the aircraft is slow
+    if (short() && this.cfg.start !== 'stand') return out;
     out.push({ text: T('Taxi to the stand'), hint: T('Leave the runway and follow the arrows.'), keys: ['throttle', 'yaw', 'wheelBrake'], enter: () => { S.spoilersOut = false; this.pathToStand(); }, target: () => (this.stand ? { x: this.stand.x, y: this.arrival!.def.y + 5, z: this.stand.z, label: T('Stand') } : null), done: () => S.speed < 0.8 && (!this.stand || Math.hypot(S.pose.x - this.stand.x, S.pose.z - this.stand.z) < 40), leave: () => this.hidePath() });
     out.push({ text: T('Shut down the engines'), hint: T('Set the parking brake, then stop the engines.'), keys: ['parkingBrake', 'engine'], done: () => !S.anyRunning });
-    this.success = T('Welcome to {0}', dst.city);
     return out;
   }
 
@@ -353,18 +385,54 @@ export class AircraftSession extends Session {
       this.rig.shake(1);
       if (this.rig.mode !== 'cinematic') this.rig.setMode('chase');
       if (settings.get().vibration) input.pads.rumble(1, 1, 600);
-      // Dust or spray only: the game never shows destruction or casualties
+      // Dust or spray; then fire, debris and whatever building was hit. Nobody is ever shown hurt.
       for (let i = 0; i < 90; i++) this.puffs.add(p.x, Math.max(p.y, 0), p.z, { vx: S.vel.x * 0.12, vy: 5 + Math.random() * 7, vz: S.vel.z * 0.12, spread: 14, col: wet ? [0.8, 0.86, 0.9] : [0.5, 0.42, 0.33], a: 0.5, s0: 1.5, s1: 13, life: 3.2, grav: wet ? 5 : 0.4 });
       addStats({ incidents: 1 });
-      this.crashT = 3.2;
+      if (!wet) this.wreckage(r);
+      this.crashT = this.exploded ? 6 : 3.2;
       if (this.mission) this.finish(false, CRASH_TEXT[r], 3);
       else toast(CRASH_TEXT[r], 'bad');
     }
   }
 
+  /**
+   * A fast impact, or any impact with the ground or a building, makes the aircraft explode; a slow one (gear up, too
+   * hard a landing) leaves it smoking. A building that was hit comes down if the impact carried enough energy for its
+   * size; towers of more than twelve floors and monuments only burn.
+   */
+  /** After an explosion the camera stays on the fire, not on the hidden wreck still sliding away. */
+  protected aim(t: CameraTarget): CameraTarget {
+    return this.exploded ? { ...t, pose: this.blast, pitch: 0, roll: 0, speed: 0, vx: 0, vy: 0, vz: 0 } : t;
+  }
+  private wreckage(reason: string) {
+    const S = this.sim, p = S.pose, v = this.preVel, sp = v.length(), G = this.earth.ground;
+    if (reason === 'building' || reason === 'terrain' || sp > 25) {
+      this.wreck.explode(p.x, p.y, p.z, v.x, v.y, v.z, this.spec.length);
+      this.model.root.setEnabled(false);
+      this.exploded = true;
+      Object.assign(this.blast, p);
+    } else this.wreck.burn(p.x, G(p.x, p.z), p.z, 1.2, 0.45, 25);
+    const B = this.world.buildings;
+    // The nearest footprint within reach of the wing tips
+    let hit: BuildingRec | null = null, best = this.spec.span / 2 + 4;
+    B?.forNear(p.x, p.z, 80, (b) => {
+      const c = Math.cos(b.ang), n = Math.sin(b.ang), dx = p.x - b.x, dz = p.z - b.z, e = Math.max(Math.abs(dx * c + dz * n) - b.w / 2, Math.abs(dz * c - dx * n) - b.d / 2, 0);
+      if (e < best && p.y < G(b.x, b.z) + buildingHeight(b) + 5) { best = e; hit = b; }
+    });
+    const b = hit as BuildingRec | null;
+    if (!b) { if (reason === 'building' && p.y > G(p.x, p.z) + 4) this.wreck.burn(p.x, p.y, p.z, 2.5, 0.9, 50); return; }
+    const energy = 0.5 * S.mass * sp * sp, needed = 0.25e6 * ((b.w * b.d) / 50) * Math.pow(b.lv, 1.6);
+    if (b.lv > 12 || energy < needed) { this.wreck.burn(p.x, Math.max(p.y, G(p.x, p.z)), p.z, 2.5, 0.9, 50); return; }
+    const m = B!.destroy(b);
+    this.ph.drop(b);
+    if (m) this.wreck.collapse(m, b, v.x, v.z);
+  }
+
   /** Puts the aircraft back: on the departure runway, on final approach, or in the air where it was. */
   recover() {
     const S = this.sim, s = this.spec, L = this.land, D = this.dep, p = S.pose, near = L ? Math.hypot(p.x - L.x, p.z - L.z) : 1e9;
+    this.model.root.setEnabled(true);
+    this.exploded = false;
     this.auto.disengage();
     this.setWarp(1);
     if (D && this.end && (this.flown < 90 || !this.to) && Math.hypot(p.x - D.cx, p.z - D.cz) < 40000) {
@@ -430,6 +498,7 @@ export class AircraftSession extends Session {
     live.left = this.left;
     live.done = this.route ? clamp01(1 - this.left / this.route.km) : 0;
     live.eta = S.onGround && !this.landing ? 0 : this.left / Math.max(gs / 1000, 0.02);
+    live.wait = S.onGround ? 0 : this.wait();
     live.toDescent = this.toDescent;
     live.fuelAt = S.fuel - (S.flow > 0 && gs > 40 ? S.flow * live.eta : burnPerKm(this.spec) * this.left);
     live.clock = this.stage.hour;
@@ -521,19 +590,49 @@ export class AircraftSession extends Session {
     else if (k === 'spd') { this.spdSel = clamp((Math.round(((this.spdSel ?? A.spd) * MS_TO_KT) / 5) * 5 + d * 5) / MS_TO_KT, S.vApproach, this.spec.vMax * 0.97); A.spd = this.spdSel; }
     else A.setVs((A.vert === 'VS' ? A.vs : S.vs) + d);
   }
-  /** Back to the route, the planned altitude and the planned speed. */
-  managed() {
-    this.altSel = this.spdSel = null;
-    if (this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
+  /** Back to the route, the planned altitude and the planned speed; or only the speed, or only the altitude. */
+  managed(k?: 'spd' | 'alt') {
+    if (k !== 'alt') this.spdSel = null;
+    if (k !== 'spd') this.altSel = null;
+    if (!k && this.auto.on && this.auto.track !== null) this.auto.lat = 'NAV';
   }
   private warpLimit() {
-    const S = this.sim;
+    const S = this.sim, A = this.auto;
     if (S.crashed || S.onGround || this.ending) return 1;
-    if (!this.auto.on) return S.agl > 600 ? 2 : 1;
-    if (S.agl < 450 || this.established) return this.auto.landing && S.agl > 200 ? 2 : 1;
-    if (this.phase === 'approach' || !this.earth.real) return 4;
-    if (this.toDescent < 40 || this.earth.busy) return 8;
-    return this.auto.vert === 'ALT' ? 64 : 8;
+    if (!A.on) return S.agl > 300 ? 4 : 1;
+    if (this.established) return A.landing || A.appr ? (S.agl > 170 ? 6 : S.agl > 80 ? 3 : 1) : 1;
+    if (S.agl < 450) return S.vs > 1 && S.agl > 120 ? 4 : 2;
+    if (this.phase === 'approach') return 10;
+    if (!this.earth.real) return 4;
+    // The city of arrival is still on its way: no point in being there first
+    if (!this.earth.ready && this.to) { const k = this.left < 45 ? 1 : this.left < 90 ? 2 : this.left < 160 ? 5 : this.left < 320 ? 16 : 256; if (k < 256) return k; }
+    return A.vert === 'ALT' && this.toDescent > 25 ? 256 : S.agl > 1500 ? 24 : 8;
+  }
+  /** Speed of time that keeps a flight short: quick in the empty hours, slower where the ground comes close. */
+  private paceWant() {
+    const S = this.sim, km = this.route?.km ?? 0, hop = km < 140;
+    if (this.phase === 'cruise') {
+      if (!this.cruiseK) this.cruiseK = clamp((this.toDescent * 1000) / Math.max(S.speed, 40) / cruiseWait(km), 4, 256);
+      return this.toDescent < 25 ? Math.min(24, this.cruiseK) : this.cruiseK;
+    }
+    return this.phase === 'approach' ? 10 : hop || S.agl < 1500 ? 8 : 24;
+  }
+  private pace(dt: number) {
+    if (!short() || !this.to) return;
+    if (this.paceHand) { if (this.paceHand === this.phase) return; this.paceHand = null; }
+    const want = this.auto.on ? Math.min(this.warpLimit(), this.paceWant()) : 1;
+    if (want < this.warp) { this.setWarp(want); return; }
+    this.paceT -= dt;
+    if (this.paceT > 0 || want <= this.warp) return;
+    this.paceT = 0.45;
+    this.setWarp(Math.min(want, this.warp * 2));
+    if (!this.paced) { this.paced = true; toast(T('Short flight: time runs faster by itself, and slows down for the landing'), 'good'); }
+  }
+  /** Seconds the player still has to wait before the landing, at the present speed of time. */
+  private wait() {
+    if (!short() || !this.auto.on) return live.eta / Math.max(1, this.warp);
+    const v = Math.max(this.sim.speed, 40), s = this.spec, hop = (this.route?.km ?? 0) < 140, near = Math.min(this.left, s.power === 'jet' ? 30 : 14), desc = Math.max(0, this.left - Math.max(this.toDescent, 0) - near), far = Math.max(0, this.toDescent), k = hop ? 8 : 24;
+    return (far * 1000) / v / (this.cruiseK || clamp((far * 1000) / v / cruiseWait(this.route?.km ?? 0), 4, 256)) + (desc * 1000) / v / k + (near * 1000) / (s.vApproach * 1.25) / 4;
   }
   setWarp(k: number) {
     const m = this.warpLimit();
@@ -541,7 +640,8 @@ export class AircraftSession extends Session {
     live.warp = this.warp;
   }
   stepWarp(d: number) {
-    const i = WARPS.indexOf(this.warp), n = WARPS[clamp(i + d, 0, WARPS.length - 1)], m = this.warpLimit();
+    const w = this.warp, n = d > 0 ? (WARPS.find((q) => q > w + 0.01) ?? 256) : ([...WARPS].reverse().find((q) => q < w - 0.01) ?? 1), m = this.warpLimit();
+    this.paceHand = this.phase;
     if (n > m) toast(this.auto.on ? T('Time cannot run faster here') : T('Switch the autopilot on to speed up time'), 'bad');
     else audio.play('tick');
     this.setWarp(n);
@@ -589,9 +689,16 @@ export class AircraftSession extends Session {
     if (A.at) c.throttleRate = 0;
     else if (I.lever !== null && !S.crashed) S.throttle = approach(S.throttle, I.lever, dt * 2.2);
     if (!S.crashed) this.buttons();
+    if (this.sys) {
+      this.sys.update(dt, S);
+      c.brake = Math.max(c.brake, this.sys.autoBrake);
+      if (this.sys.notice === 'protect') toast(T('Beginner assistance: the engines stay on in flight'), 'bad');
+      this.sys.notice = '';
+    }
     // A firm push on the stick takes the aircraft back from the autopilot
     this.stick = A.on && !S.onGround && Math.max(Math.abs(c.pitch), Math.abs(c.roll)) > 0.6 ? this.stick + dt : 0;
     if (this.stick > 0.3) { this.stick = 0; this.engage(); }
+    this.pace(dt);
     if (this.warp > this.warpLimit()) this.setWarp(this.warp);
     live.warpMax = this.warpLimit();
 
@@ -600,12 +707,14 @@ export class AircraftSession extends Session {
     if (far > 0) {
       const V = dt * far, turn = wrapPi(live.course - Math.atan2(S.vel.x, S.vel.z));
       if (A.lat === 'NAV' && Math.abs(turn) < 1.2) S.slew(turn * Math.min(1, V * 0.6));
-      S.shift(S.vel.x * V, 0, S.vel.z * V);
+      // A steady climb or descent goes on at the same rate, never past the altitude held by the autopilot
+      const up = A.vert === 'ALT' || A.vert === 'GS' || S.agl < 900 ? 0 : S.vel.y * V, gap = A.alt - S.altitude, dy = up * gap > 0 ? Math.sign(up) * Math.min(Math.abs(up), Math.max(0, Math.abs(gap) - 90)) : 0;
+      S.shift(S.vel.x * V, dy, S.vel.z * V);
       S.burn(V);
       this.dist += S.speed * V;
       this.flown += V;
       for (const t of this.trails) t.clear();
-      this.rig.shift(S.vel.x * V, 0, S.vel.z * V);
+      this.rig.shift(S.vel.x * V, dy, S.vel.z * V);
     }
     S.interpolate(this.ph.alpha);
     this.earth.follow(S.pose.x, S.pose.z, dt);
@@ -640,6 +749,8 @@ export class AircraftSession extends Session {
     if (S.mach > 1 && !this.boom) { this.boom = true; this.rig.shake(0.35); audio.play('success'); } else if (S.mach < 0.94) this.boom = false;
 
     // --- effects
+    if (!S.crashed) this.preVel.set(S.vel.x, S.vel.y, S.vel.z);
+    this.wreck.update(dt);
     const vap = S.crashed ? 0 : this.jet ? smoothstep(3, 6.5, S.g) * 0.9 : smoothstep(1.25, 1.8, S.g) * 0.4 + (atmo.wetness > 0.5 && !S.onGround && S.agl < 900 && S.ias > 60 ? 0.35 : 0), high = smoothstep(7600, 9200, S.altitude) * 0.8 * (S.anyRunning && this.spec.power === 'jet' ? 1 : 0), tip = this.model.wingTip;
     this.trails.forEach((t, i) => { const q = high > vap && !this.jet ? 0.32 : 1; rot(this.qt, tip[0] * (i ? -1 : 1) * q, tip[1], tip[2] - (q < 1 ? 4 : 0), v); t.update(dt, p.x + v.x, p.y + v.y, p.z + v.z, far > 0 ? 0 : Math.max(vap, high)); });
     if (this.smoke) { rot(this.qt, 0, 0, -this.spec.length * 0.52, v); this.smoke.update(dt, p.x + v.x, p.y + v.y, p.z + v.z, this.smokeOn && !S.crashed && S.speed > 30 ? 1 : 0); }
@@ -652,16 +763,19 @@ export class AircraftSession extends Session {
     S.telemetry(tel);
     A.telemetry(tel);
     tel.lights = this.lights;
+    tel.lamps = this.sys?.lamps;
+    if (this.sys) tel.lights = this.lights = this.sys.anyLight;
     tel.district = this.world.district(p.x, p.z);
     rot(this.qt, 0, -0.5, this.spec.length * 0.45, v);
     const lx = p.x + v.x, ly = p.y + v.y, lz = p.z + v.z;
     rot(this.qt, 0, -0.1, 1, v);
-    this.setHeadlamp(this.lights && S.anyRunning && S.agl < 320, lx, ly, lz, v.x, v.y, v.z, 0.9, this.jet ? 2.4 : 3);
+    this.setHeadlamp((this.sys ? this.sys.lamps.landing || this.sys.lamps.taxi : this.lights) && S.anyRunning && S.agl < 320, lx, ly, lz, v.x, v.y, v.z, 0.9, this.jet ? 2.4 : 3);
     this.model.update(dt, tel, { pitch: c.pitch, roll: c.roll, yaw: c.yaw });
     this.model.setView(this.rig.mode);
+    this.stage.reading = this.rig.mode === 'cockpit';
     // Name of the cockpit control under the mouse
     this.hoverT -= dt;
-    if (this.hoverT <= 0) { this.hoverT = 0.08; live.hover = this.rig.mode === 'cockpit' && I.pointer.on && !I.isDragging ? (this.model.pick(I.pointer.x, I.pointer.y)?.label ?? '') : ''; }
+    if (this.hoverT <= 0) { this.hoverT = 0.08; live.hover = this.rig.mode === 'cockpit' && I.pointer.on && !I.isDragging ? (this.model.pick(I.pointer.x, I.pointer.y) ?? '') : ''; }
     for (const a of this.aprons) a.update(dt);
     { const c = this.stage.camera.position; this.life?.update(Math.min(dt, 0.05), c.x, c.y, c.z, S.vel.x, S.vel.z); }
     this.guidance();
@@ -678,8 +792,12 @@ export class AircraftSession extends Session {
       if (S.onGround) toast(T('Gear is locked on the ground'), 'bad');
       else { S.gearDown = !S.gearDown; audio.play(S.gearDown ? 'gearDown' : 'gearUp'); if (S.gearDown && S.ias > this.spec.vMax * 0.75) toast(T('Too fast for the gear: slow down'), 'bad'); }
     }
-    if (I.pressed('flapsDown') && S.flapIndex < this.spec.flapSteps) { S.flapIndex++; audio.play('flaps'); }
-    if (I.pressed('flapsUp') && S.flapIndex > 0) { S.flapIndex--; audio.play('flaps'); }
+    const flapsOk = !this.sys || this.sys.canFlaps(S);
+    if ((I.pressed('flapsDown') || I.pressed('flapsUp')) && !flapsOk) toast(T('Flaps: no electrical or hydraulic power'), 'bad');
+    else {
+      if (I.pressed('flapsDown') && S.flapIndex < this.spec.flapSteps) { S.flapIndex++; audio.play('flaps'); }
+      if (I.pressed('flapsUp') && S.flapIndex > 0) { S.flapIndex--; audio.play('flaps'); }
+    }
     if (I.pressed('spoilers')) { S.spoilersOut = !S.spoilersOut; audio.play('switch'); }
     if (I.pressed('afterburner')) {
       if (this.spec.afterburner) { S.reheatOn = !S.reheatOn; if (S.reheatOn) { S.throttle = 1; if (S.anyRunning) this.rig.shake(0.22); } }
@@ -687,8 +805,8 @@ export class AircraftSession extends Session {
       audio.play('switch');
     }
     if (I.pressed('parkingBrake')) { S.parkingBrake = !S.parkingBrake; audio.play('switch'); }
-    if (I.pressed('engine')) { if (S.onGround || !S.anyRunning) { S.toggleEngines(); if (S.assist === 'beginner' && !this.airborne && S.flapIndex === 0) S.flapIndex = 1; } else toast(T('Engines cannot be shut down in flight'), 'bad'); audio.play('switch'); }
-    if (I.pressed('lights')) { this.lights = !this.lights; audio.play('switch'); }
+    if (I.pressed('engine')) { if (S.onGround || !S.anyRunning) { this.sys?.keyStart(S, S.running.every(Boolean)); S.toggleEngines(); if (S.assist === 'beginner' && !this.airborne && S.flapIndex === 0) S.flapIndex = 1; } else toast(T('Engines cannot be shut down in flight'), 'bad'); audio.play('switch'); }
+    if (I.pressed('lights')) { this.lights = !this.lights; this.sys?.allLights(this.lights); audio.play('switch'); }
     if (I.pressed('assist')) { const L: AssistLevel[] = ['beginner', 'realistic', 'advanced']; S.assist = L[(L.indexOf(S.assist) + 1) % 3]; settings.set({ assist: S.assist }); toast(T('Flight assistance: {0}', T(S.assist[0].toUpperCase() + S.assist.slice(1)))); }
     if (I.pressed('autopilot')) this.engage();
     if (I.pressed('approach')) this.arm();
@@ -776,7 +894,62 @@ export class AircraftSession extends Session {
   }
   protected target(): CameraTarget {
     const s = this.sim, m = this.model;
-    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, eyeYaw: m.eyeYaw, eyeFov: m.eyeFov, wing: m.wing, gear: m.gear, onGround: s.onGround };
+  }
+  protected get wipers() { return this.cockpit?.wipers ?? 0; }
+  /** Next seat or instrument view of the interactive cockpit. */
+  protected seat(): boolean {
+    const c = this.cockpit;
+    if (this.rig.mode !== 'cockpit' || !c || c.views.length < 2) return false;
+    const v = c.nextView();
+    this.rig.look0();
+    toast(T(v.label));
+    return true;
+  }
+  /** COCKPIT_CONTROLS: what the cockpit may ask of the aircraft, through the same paths as the keys. */
+  private bus(): CockpitBus {
+    const S = this.sim, A = this.auto, sys = this.sys!;
+    return {
+      sys,
+      press: (a) => input.press(a),
+      knob: (k, d) => this.knob(k, d),
+      throttle: (v) => { if (A.at) { A.at = false; toast(T('Autothrust off: manual thrust')); } input.lever = clamp01(v); },
+      reheat: (on) => { if (!this.spec.afterburner || on === S.reheatOn) return; if (on) { input.lever = 1; S.throttle = 1; if (S.anyRunning) this.rig.shake(0.22); } S.reheatOn = on; audio.play('switch'); },
+      flaps: (i) => {
+        const n = clamp(Math.round(i), 0, this.spec.flapSteps);
+        if (n === S.flapIndex) return;
+        if (!sys.canFlaps(S)) { toast(T('Flaps: no electrical or hydraulic power'), 'bad'); return; }
+        S.flapIndex = n; audio.play('flaps');
+      },
+      gear: (down) => { if (down !== S.gearDown) input.press('gear'); },
+      speedBrake: (out) => { S.spoilersOut = out; },
+      parkingBrake: (on) => { S.parkingBrake = on; },
+      trim: (d) => S.trim(d),
+      ap: {
+        toggle: (lat) => { const h = A.hdg, was = A.on; this.engage(); if (A.on && !was) { if (lat) A.lat = lat === 'NAV' && A.track === null ? 'HDG' : lat; if (lat === 'HDG') A.hdg = h; } },
+        bug: (k, v) => {
+          if (k === 'hdg') A.hdg = ((v % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          else if (k === 'alt') { this.altSel = clamp(v, 0, this.spec.ceiling); if (A.on) A.setAltitude(this.altSel); else A.alt = this.altSel; }
+          else if (k === 'vs') A.vs = clamp(v, -20, 25);
+          else { this.spdSel = clamp(v, S.vApproach, this.spec.vMax * 0.97); A.spd = this.spdSel; }
+        },
+        disconnect: () => { if (A.on) this.engage(); },
+        autothrust: () => { A.at = !A.at; audio.play(A.at ? 'confirm' : 'warn'); },
+        // The heading mode flies to the bug as it stands: the cockpit moves the bug itself
+        lateral: (m) => { const h = A.hdg; if (!A.on) this.engage(); if (!A.on) return; A.lat = m === 'NAV' && A.track === null ? 'HDG' : m; if (A.lat === 'HDG') A.hdg = h; },
+        vertical: (m) => { if (!A.on) this.engage(); if (!A.on) return; if (m === 'ALT') { this.altSel = roundFt(S.altitude, 100); A.setAltitude(this.altSel); A.vert = 'ALT'; } else if (m === 'VS') A.setVs(S.vs); else A.vert = 'FLCH'; },
+        approach: () => this.arm(),
+        managed: (k) => this.managed(k),
+      },
+      // Direct to a later fix: the tracker only ever moves forwards, as when a fix is passed
+      route: { direct: (i) => { const tr = this.track, F = this.route?.fixes; if (!tr || !F || i <= tr.leg || i >= F.length) return false; tr.leg = i; return true; } },
+      com: {
+        tuned: () => this.atc?.tuned.mhz ?? 0,
+        tune: (mhz) => { const st = this.atc?.stations.find((q) => Math.abs(q.mhz - mhz) < 0.003); if (st) this.tuneTo(st); return !!st; },
+      },
+      sound: (n) => audio.play(n),
+      say: (text, bad) => toast(T(text), bad ? 'bad' : 'info'),
+    };
   }
   protected surroundings(): Surroundings {
     const p = this.sim.pose, W = this.world, air = W.airports.some((q) => q.contains(p.x, p.z)), city = !air && W.density > 0.2 ? clamp01(W.density * 0.8) * (W.buildings ? 1 : 0.3) : 0.1;
@@ -802,14 +975,17 @@ export class AircraftSession extends Session {
     return this.sim.pose;
   }
   dispose() {
+    this.stage.reading = false;
     this.earth.onMove = null;
     this.earth.onWorld = null;
     input.onCanvasClick = null;
+    input.grab = null;
     audio.hush();
     for (const a of this.aprons) a.dispose();
     this.life?.dispose();
     for (const t of this.trails) t.dispose();
     this.smoke?.dispose();
+    this.wreck.dispose();
     this.ribbon.dispose();
     this.beacon.dispose();
     this.model.dispose();

@@ -58,7 +58,7 @@ function Instruments({ touch }: { touch: boolean }) {
       if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
       if (W0 !== w) { W0 = w; const s = getComputedStyle(document.documentElement); sl = parseFloat(s.getPropertyValue('--l')) || 0; st = parseFloat(s.getPropertyValue('--t')) || 0; }
       // The layout is drawn on a virtual screen so that it keeps its proportions
-      const k = touch ? clamp(Math.min(w / 1000, h / 470), 0.62, 1.25) : clamp(Math.min(w / 1500, h / 860), 0.62, 1.5), W = w / k, H = h / k, S = settings.get(), metric = S.units === 'metric', cam = ui.get().camera, inside = cam === 'cockpit' && !touch, quiet = inside || cam === 'cabin';
+      const k = touch ? clamp(Math.min(w / 1000, h / 470), 0.62, 1.25) : clamp(Math.min(w / 1500, h / 860), 0.62, 1.5), W = w / k, H = h / k, S = settings.get(), metric = S.units === 'metric', cam = ui.get().camera, inside = cam === 'cockpit' && !touch, quiet = inside;
       c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
       c.clearRect(0, 0, W, H);
       const r = touch ? 56 : 84, m = r + 6, mx = (touch ? 16 + sl / k : clamp(W * 0.026, 24, 46)) + m, my = touch ? 14 + st / k + m : H - m - 34, bx = W - mx + m - 304, by = H - 206;
@@ -75,6 +75,7 @@ function Instruments({ touch }: { touch: boolean }) {
         D.flight(c, ses.spec, metric);
         c.restore();
       }
+      if (!live.warn) { D.pins(c, W, H, metric, [[mx - m, my - m - 10, mx + m + 230, my + m + 40], ...(quiet || inside ? [] : [[bx - 20, by - 20, W, H] as [number, number, number, number]]), [W * 0.32, 0, W * 0.68, H * (touch ? 0.36 : 0.24)]]); D.spot(c, W / 2, touch ? H * 0.36 : H * 0.17, touch); }
       D.warning(c, W, H * (touch ? 0.42 : 0.27));
       if (live.hover && inside) label(c, live.hover, input.pointer.x / k + 16, input.pointer.y / k - 14, W);
       if (S.mouseYoke && !touch && !inside) yoke(c, W / 2, H / 2);
@@ -207,7 +208,7 @@ function Legs() {
   return (
     <ol className="legs">
       {r.fixes.slice(i0, i0 + 8).map((f, k) => { const i = i0 + k, km = i < live.leg ? 0 : Math.max(0, live.left - (r.km - r.at[i])); return <li key={f.id + i} className={i < live.leg ? 'past' : i === live.leg ? 'next' : ''}><b>{f.id}</b><span>{f.kind === 'fix' ? '' : f.name}</span><span className="num">{i < live.leg ? '' : metric ? `${Math.round(km)} km` : `${Math.round(km / 1.852)} nm`}</span></li>; })}
-      {live.eta > 45 && <li className="sum"><b>{T('Arrival in')}</b><span /><span className="num">{D.duration(live.eta)}</span></li>}
+      {live.wait > 20 && <li className="sum"><b>{T('Arrival in')}</b><span /><span className="num">{D.duration(live.wait)}</span></li>}
     </ol>
   );
 }

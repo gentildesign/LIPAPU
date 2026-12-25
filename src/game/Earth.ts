@@ -5,10 +5,13 @@ import { airLift, liftAir } from '@/weather/atmosphere';
 import type { Backdrop } from '@/world/Backdrop';
 import type { CityWorld } from '@/world/CityWorld';
 import { loadProgram } from '@/world/data';
+import { Lands } from '@/world/Lands';
 import type { World, WorldContext } from '@/world/World';
 
 /** Distances from a city centre, km: getting it ready, moving into its map, leaving it. */
 const READY = 175, ENTER = 92, LEAVE = 105;
+/** The city of arrival is asked for much earlier: time runs fast up there, and a slow connection needs a real minute. */
+const AHEAD = 2600;
 
 /** The land between two cities: real relief and satellite colours, no streets. */
 class RouteWorld implements World {
@@ -80,7 +83,7 @@ export class Earth {
       return new Earth(ctx, await ProceduralWorld.load(RECIPES[id as FictionId], ctx), null);
     }
     const [{ CityWorld }, { Backdrop }, { Globe }] = await loadProgram(() => Promise.all([import('@/world/CityWorld'), import('@/world/Backdrop'), import('@/world/Globe')]));
-    const [globe, first] = await Promise.all([Globe.load(), id === 'route' ? null : CityWorld.load(ctx, id as CityId)]);
+    const [globe, first] = await Promise.all([Globe.load(), id === 'route' ? null : CityWorld.load(ctx, id as CityId), Lands.load()]);
     const back = new Backdrop(ctx.scene, ctx.mats, globe);
     if (first) return new Earth(ctx, first, back);
     const f = new GeoFrame(0, 15, 0);
@@ -113,6 +116,10 @@ export class Earth {
   get busy() {
     return !!this.next && !this.next.w;
   }
+  /** The city of arrival is on the ground below, or waiting to be shown. */
+  get ready() {
+    return !this.destination || this.world.id === this.destination || (this.next?.id === this.destination && !!this.next.w);
+  }
 
   /** Follows the aircraft and changes map when needed. Call between physics steps. */
   follow(x: number, z: number, dt: number) {
@@ -123,13 +130,14 @@ export class Earth {
     this.checkT = 0.4;
     const p = this.frame.ll(x, z), here = CITIES.includes(this.world.id as CityId) ? (this.world.id as CityId) : null, D = (c: CityId) => gcKm(p, FRAMES[c]);
     let best: CityId | null = null, bd = READY;
+    const reach = (c: CityId) => (c === this.destination && !here ? AHEAD : READY);
     for (const c of CITIES) {
       const d = D(c), f = Math.max(this.far.get(c) ?? 0, d);
       this.far.set(c, f);
       // Only a city the aircraft is getting closer to is worth loading
-      if (c !== here && d < bd && f - d > 4 && (c === this.destination || !best || best !== this.destination)) { best = c; bd = c === this.destination ? 0 : d; }
+      if (c !== here && d < (c === this.destination ? reach(c) : bd) && f - d > 4 && (c === this.destination || !best || best !== this.destination)) { best = c; bd = c === this.destination ? 0 : d; }
     }
-    if (this.next && (D(this.next.id) > READY + 40 || (best && best !== this.next.id && best === this.destination))) this.drop();
+    if (this.next && (D(this.next.id) > reach(this.next.id) + 40 || (best && best !== this.next.id && best === this.destination))) this.drop();
     if (best && !this.next) this.prepare(best);
     const n = this.next, dn = n ? D(n.id) : 1e9, dh = here ? D(here) : 1e9;
     if (n?.w && dn < ENTER && dn < dh) {

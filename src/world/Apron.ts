@@ -14,11 +14,12 @@ import { inPoly } from './Airport';
 import { BELT, buildRamp, STAIRS, type RampKind } from './ramp';
 import type { Solid, World } from './World';
 
-/** Aircraft and paint seen on the big aprons, then on the small ones. All liveries are the invented ones of the game. */
+/** Aircraft and paint seen on the big aprons, then on the small ones. The names of airlines have one letter changed. */
 const BIG: [string, string][] = [['narrow', 'nzadi'], ['n800', 'lola'], ['atr', 'nzadi'], ['wide', 'hexagone'], ['narrow', 'lola'], ['d9', 'abyssinia'], ['cargo', 'fret'], ['regional', 'savanna']];
 const SMALL: [string, string][] = [['atr', 'rdc'], ['utility', 'house'], ['twin', 'prive'], ['trainer', 'ecole'], ['utility', 'rdc'], ['bizjet', 'prive']];
 /** Home carriers come first at their own airport. */
 const HOME: Record<string, [string, string][]> = {
+  FZAA: [['narrow', 'nzadi'], ['atr', 'flykaa'], ['n800', 'azky'], ['wide', 'turkich'], ['narrow', 'flykaa'], ['n800', 'lola']],
   LFPG: [['narrow', 'hexagone'], ['x900', 'hexagone'], ['t300', 'hexagone'], ['wide', 'nzadi']], LFPO: [['narrow', 'hexagone'], ['n800', 'hexagone']],
   HAAB: [['d9', 'abyssinia'], ['x900', 'abyssinia'], ['n800', 'abyssinia'], ['atr', 'abyssinia']], HRYR: [['n800', 'collines'], ['wide', 'collines'], ['regional', 'collines']],
   HKJK: [['d9', 'savanna'], ['n800', 'savanna'], ['regional', 'savanna']],

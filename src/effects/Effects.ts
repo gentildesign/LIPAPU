@@ -19,7 +19,15 @@ float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 void main(){ float d=dot(vUv,vUv); if(d>1.) discard; float k=n(vUv*2.3+vSeed*7.)*0.65+n(vUv*5.1-vSeed*3.)*0.35; float a=smoothstep(1.,0.15,d+(k-0.5)*0.9)*vCol.a; gl_FragColor=vec4(vCol.rgb*(0.75+0.5*k),a); }`;
 
-/** Soft smoke, dust, spray and spark sprites in one draw call. */
+// Flames and fireballs: added to the image, a hotter core, flickering noise
+Effect.ShadersStore['usimFireFragmentShader'] = `
+precision highp float; varying vec2 vUv; varying vec4 vCol; varying float vSeed;
+float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void main(){ float d=dot(vUv,vUv); if(d>1.) discard; float k=n(vUv*2.6+vSeed*7.)*0.6+n(vUv*6.3-vSeed*3.)*0.4; float a=smoothstep(1.,0.,d+(k-0.5)*1.1)*vCol.a;
+  vec3 c=vCol.rgb*(0.6+0.9*k)*(1.0+1.4*smoothstep(0.45,0.,d)); gl_FragColor=vec4(c*a*1.5,1.); }`;
+
+/** Soft smoke, dust, spray and spark sprites in one draw call; with `glow`, flames added to the image. */
 export class Puffs {
   private mesh: Mesh;
   private mat: ShaderMaterial;
@@ -28,7 +36,7 @@ export class Puffs {
   private s: Float32Array;
   private live: { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; g: number; b: number; a: number; s0: number; s1: number; t: number; life: number; rot: number; grav: number }[] = [];
 
-  constructor(private scene: Scene, private max = 420) {
+  constructor(private scene: Scene, private max = 420, private glow = false) {
     const e = scene.getEngine(), uv: number[] = [], idx: number[] = [];
     this.p = new Float32Array(max * 12);
     this.c = new Float32Array(max * 16);
@@ -39,7 +47,8 @@ export class Puffs {
     d.applyToMesh(m, true);
     m.setVerticesBuffer(new VertexBuffer(e, this.c, VertexBuffer.ColorKind, true, false, 4));
     m.setVerticesBuffer(new VertexBuffer(e, this.s, 'aSize', true, false, 2));
-    const mat = (this.mat = new ShaderMaterial('puff', scene, 'usimPuff', { attributes: ['position', 'uv', 'color', 'aSize'], uniforms: ['view', 'projection', 'eye', 'fogP'], needAlphaBlending: true }));
+    const mat = (this.mat = new ShaderMaterial(glow ? 'fire' : 'puff', scene, { vertex: 'usimPuff', fragment: glow ? 'usimFire' : 'usimPuff' }, { attributes: ['position', 'uv', 'color', 'aSize'], uniforms: ['view', 'projection', 'eye', 'fogP'], needAlphaBlending: true }));
+    if (glow) mat.alphaMode = 1;
     mat.backFaceCulling = false;
     mat.disableDepthWrite = true;
     bindFog(scene, mat);
@@ -47,12 +56,12 @@ export class Puffs {
     m.hasVertexAlpha = true;
     m.alwaysSelectAsActiveMesh = true;
     m.isPickable = false;
-    m.alphaIndex = 4000;
+    m.alphaIndex = glow ? 4001 : 4000;
     m.setEnabled(false);
   }
   add(x: number, y: number, z: number, o: { vx?: number; vy?: number; vz?: number; spread?: number; col?: readonly [number, number, number]; a?: number; s0?: number; s1?: number; life?: number; grav?: number }) {
     if (this.live.length >= this.max) this.live.shift();
-    const r = () => (Math.random() - 0.5) * 2 * (o.spread ?? 0.5), c = o.col ?? [0.6, 0.6, 0.6], l = 0.15 + (1 - atmo.night) * 0.85;
+    const r = () => (Math.random() - 0.5) * 2 * (o.spread ?? 0.5), c = o.col ?? [0.6, 0.6, 0.6], l = this.glow ? 1 : 0.15 + (1 - atmo.night) * 0.85;
     this.live.push({ x, y, z, vx: (o.vx ?? 0) + r(), vy: (o.vy ?? 0) + r() * 0.6, vz: (o.vz ?? 0) + r(), r: c[0] * l, g: c[1] * l, b: c[2] * l, a: o.a ?? 0.4, s0: o.s0 ?? 0.4, s1: o.s1 ?? 2.4, t: 0, life: (o.life ?? 1.4) * (0.8 + Math.random() * 0.4), rot: Math.random() * 6.28, grav: o.grav ?? 0 });
   }
   clear() {

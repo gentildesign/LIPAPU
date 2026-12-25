@@ -10,14 +10,14 @@ export type FictionId = 'mountains' | 'coast' | 'desert' | 'opensky';
 export type WorldId = CityId | FictionId | 'route';
 export type TimeOfDay = 'sunrise' | 'morning' | 'afternoon' | 'sunset' | 'night';
 export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'fog' | 'storm';
-export type CameraMode = 'cockpit' | 'cabin' | 'chase' | 'wing' | 'gear' | 'cinematic' | 'free';
+export type CameraMode = 'cockpit' | 'chase' | 'wing' | 'gear' | 'cinematic' | 'free';
 export type AssistLevel = 'beginner' | 'realistic' | 'advanced';
 
 export const CITIES: CityId[] = ['kinshasa', 'paris', 'addis', 'kigali', 'nairobi', 'lubumbashi', 'goma', 'mbujimayi', 'matadi'];
 export const FICTION: FictionId[] = ['mountains', 'coast', 'desert', 'opensky'];
 export const TIMES: TimeOfDay[] = ['sunrise', 'morning', 'afternoon', 'sunset', 'night'];
 export const WEATHERS: WeatherKind[] = ['clear', 'cloudy', 'rain', 'fog', 'storm'];
-export const CAMERA_MODES: CameraMode[] = ['cockpit', 'cabin', 'chase', 'wing', 'gear', 'cinematic', 'free'];
+export const CAMERA_MODES: CameraMode[] = ['cockpit', 'chase', 'wing', 'gear', 'cinematic', 'free'];
 export const ASSISTS: AssistLevel[] = ['beginner', 'realistic', 'advanced'];
 
 export type StartKind = 'runway' | 'stand' | 'air' | 'final';
@@ -78,6 +78,8 @@ export interface Telemetry {
   assist: AssistLevel;
   flightMode: string;
   lights: boolean;
+  /** Exterior lights one by one, when the aircraft has an interactive cockpit; otherwise `lights` drives them all. */
+  lamps?: { nav: boolean; beacon: boolean; strobe: boolean; landing: boolean; taxi: boolean; logo: boolean; wing: boolean; turnoff: boolean };
   /** Fuel on board and capacity in kg, flow in kg/h. */
   fuel: number;
   fuelMax: number;

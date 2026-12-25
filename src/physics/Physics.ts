@@ -102,6 +102,12 @@ export class Physics {
     if (mesh) this.decks.set(key, this.tag(this.world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.p, mesh.i).setFriction(0.9)), 'deck'));
   }
 
+  /** Forgets the collider of a building that is no longer there. */
+  drop(b: BuildingRec) {
+    const c = this.statics.get(b);
+    if (c) { this.remove(c); this.statics.delete(b); }
+  }
+
   /** Keeps building colliders only around the vehicle. */
   stream(x: number, z: number, radius: number) {
     if (Math.hypot(x - this.lastX, z - this.lastZ) < radius * 0.25) return;

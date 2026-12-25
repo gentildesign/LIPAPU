@@ -51,7 +51,34 @@ interface Car {
 }
 
 const PAINTS = ['#dfe2e4', '#c9ccce', '#1d2023', '#6d7479', '#8f1d1a', '#1f3f66', '#3d4f3f', '#a79a7d', '#7e8a94', '#f0f0ec'].map(hex);
-const YELLOW = hex('#e2a712'), BLUE = hex('#174f9a');
+const YELLOW = hex('#e2a712'), BLUE = hex('#174f9a'), TARPS = ['#e08a1a', '#2f8f4e', '#2563b5', '#d9b21f', '#c8432b'].map(hex), TANKS = ['#e6e7e4', '#b9bec2', '#d9731f', '#2d5f9e'].map(hex), TIPS = ['#d9791e', '#c9a022', '#8f9498', '#b0402c'].map(hex);
+/** Paint and second colour of a vehicle, from a random function; yellow is the colour of public transport in Kinshasa. */
+export function coats(kind: ActorKind, kin: boolean, r: () => number) {
+  const one = <T>(a: T[]) => a[Math.min(a.length - 1, Math.floor(r() * a.length))];
+  if (kin && (kind === 'taxi' || kind === 'minibus' || kind === 'bus')) return [kind === 'bus' && r() < 0.4 ? one(PAINTS) : YELLOW, BLUE];
+  if (kind === 'tuk') return [r() < 0.75 ? YELLOW : one(TARPS), one(TARPS)];
+  if (kind === 'tanker') return [one(PAINTS), one(TANKS)];
+  if (kind === 'dumper') return [one(TIPS), one(TIPS)];
+  return [one(PAINTS), kind === 'moto' || kind === 'truck' ? one(PAINTS) : BLUE];
+}
+/** Kind of vehicle met on a street, by class. */
+export function kindFor(main: boolean, wide: boolean, kin: boolean, u: number): ActorKind {
+  let kind: ActorKind = 'sedan', w = u;
+  for (const k of Object.keys(ACTORS) as ActorKind[]) { w -= main ? ACTORS[k].main : ACTORS[k].side; if (w <= 0) { kind = k; break; } }
+  if (!wide && ['truck', 'minibus', 'bus', 'tanker', 'dumper'].includes(kind)) kind = 'moto';
+  if (!kin) kind = kind === 'taxi' ? 'sedan' : kind === 'tuk' ? 'suv' : kind;
+  return kind;
+}
+
+const BIG = new Set<ActorKind>(['truck', 'bus', 'tanker', 'dumper']);
+
+/** Offset from the road axis to the lane centre, positive right of the travel direction. */
+export function laneOffset(r: Road, lane: number, hand: number) {
+  const lw = (r.width - 0.4) / Math.max(1, r.lanes);
+  if (r.oneway) return hand * (r.lanes <= 1 ? 0 : -r.width / 2 + 0.2 + (lane + 0.5) * lw);
+  const n = Math.max(1, Math.floor(r.lanes / 2));
+  return hand * (r.lanes <= 1 ? r.width * 0.23 : (Math.min(lane, n - 1) + 0.5) * lw);
+}
 
 /** Breaks a gridlock: of two stopped cars that block each other across a junction, the older one goes first. */
 const yields = (c: Car, n: Car) => c.id < n.id && n.v < 0.3 && n.wait > 5 && Math.cos(n.h - c.h) < (c.wait > 20 ? 0.95 : 0.6);
@@ -84,32 +111,27 @@ export class Traffic {
     this.hand = left ? -1 : 1;
   }
 
-  /** Offset from the road axis to the lane centre, positive right of the travel direction. */
   private laneOffset(r: Road, lane: number) {
-    const lw = (r.width - 0.4) / Math.max(1, r.lanes);
-    if (r.oneway) return this.hand * (r.lanes <= 1 ? 0 : -r.width / 2 + 0.2 + (lane + 0.5) * lw);
-    const n = Math.max(1, Math.floor(r.lanes / 2));
-    return this.hand * (r.lanes <= 1 ? r.width * 0.23 : (Math.min(lane, n - 1) + 0.5) * lw);
+    return laneOffset(r, lane, this.hand);
   }
   private lanesOf(r: Road) {
     return r.oneway ? r.lanes : Math.max(1, Math.floor(r.lanes / 2));
   }
 
   private spawn(px: number, pz: number, near: number) {
-    const { rng, net } = this, a = rng.next() * 6.283, d = near + rng.next() * (this.radius - near), q = net.nearest(px + Math.sin(a) * d, pz + Math.cos(a) * d, 60, (r) => r.cls <= 5 && !r.tunnel && r.length > 25);
+    const { rng, net } = this, a = rng.next() * 6.283, d = near + rng.next() * (this.radius - near), X = px + Math.sin(a) * d, Z = pz + Math.cos(a) * d;
+    // The boulevards carry most of the traffic: six tries out of seven look for one before settling for a small street
+    const ok = (r: Road) => r.cls <= 5 && !r.tunnel && r.length > 25, q = (rng.next() < 0.86 ? net.nearest(X, Z, this.radius * 0.5, (r) => r.cls <= 2 && ok(r)) : null) ?? net.nearest(X, Z, 60, ok);
     if (!q) return;
     const r = q.road, main = r.cls <= 3;
     if (!main && rng.next() < 0.62) return;
-    let w = rng.next(), kind: ActorKind = 'sedan';
-    for (const k of Object.keys(ACTORS) as ActorKind[]) { w -= main ? ACTORS[k].main : ACTORS[k].side; if (w <= 0) { kind = k; break; } }
-    if (r.width < 5.2 && (kind === 'truck' || kind === 'minibus' || kind === 'bus')) kind = 'moto';
-    if (!this.kin && kind === 'taxi') kind = 'sedan';
+    const kind = kindFor(main, r.width >= 5.2, this.kin, rng.next()), big = BIG.has(kind);
     const D = r.oneway || rng.next() < 0.5 ? 1 : -1, s = clamp(r.s[q.seg] + (r.s[q.seg + 1] - r.s[q.seg]) * q.t, 4, r.length - 4), n = this.lanesOf(r);
-    const lane = kind === 'truck' || kind === 'moto' || kind === 'bus' ? n - 1 : rng.int(n);
+    const lane = big || kind === 'moto' || kind === 'tuk' ? n - 1 : rng.int(n);
     net.sample(r, s, this.tmp);
     const h = this.tmp.heading + (D < 0 ? Math.PI : 0), o = this.laneOffset(r, lane), x = this.tmp.x + Math.cos(h) * o, z = this.tmp.z - Math.sin(h) * o;
     if (Math.hypot(x - px, z - pz) < near * 0.8 || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 11) || this.obstacles.some((c) => Math.hypot(c.x - x, c.z - z) < c.len)) return;
-    const pc = this.kin && (kind === 'taxi' || kind === 'minibus' || kind === 'bus') ? YELLOW : rng.pick(PAINTS), sc = kind === 'moto' ? rng.pick(PAINTS) : BLUE;
+    const [pc, sc] = coats(kind, this.kin, () => rng.next());
     this.cars.push({ id: this.next++, kind, g: { r, d: D, s }, lane, x, y: 0, z, h, pitch: 0, v: LIMITS[r.cls] * 0.5, steer: 0, spin: rng.next() * 6, ind: 0, brake: 0, want: 0.82 + rng.next() * 0.3, cr: pc.r, cg: pc.g, cb: pc.b, br: sc.r, bg: sc.g, bb: sc.b, wait: 0, e: this.tmp.e, patience: 5 + rng.next() * 6, body: null, col: null, hit: 0, honk: 0, path: null });
   }
 
@@ -137,7 +159,7 @@ export class Traffic {
       let best: Guide | null = null, bw = 0;
       for (let i = 0; i < a.length; i += 2) {
         const o = this.net.roads[a[i]], q = a[i + 1];
-        if (o.tunnel || o.cls > 5 || (o.cls > 3 && o.width < 5.2 && (c.kind === 'truck' || c.kind === 'bus'))) continue;
+        if (o.tunnel || o.cls > 5 || (o.cls > 3 && o.width < 5.2 && BIG.has(c.kind))) continue;
         for (const d of o.oneway ? [1] : [1, -1]) {
           if (d > 0 ? q >= o.n.length - 1 : q <= 0) continue;
           if (o === r && d !== g.d) continue;
@@ -176,7 +198,7 @@ export class Traffic {
       const c = cars[i], d = Math.hypot(c.x - px, c.z - pz);
       if (d > this.radius * 1.2 || !active || (c.wait > 28 && d > 90) || (c.hit > 14 && d > 45) || c.hit > 45) { this.drop(c); cars[i] = cars[cars.length - 1]; cars.pop(); }
     }
-    if (active) for (let i = 0; i < 4 && cars.length < this.target; i++) this.spawn(px, pz, this.t < 2 ? 26 : 170);
+    if (active) for (let i = 0; i < 4 && cars.length < this.target; i++) this.spawn(px, pz, this.t < 2 ? 26 : Math.min(170, this.radius * 0.72));
     this.grid.clear();
     for (const c of cars) { const k = this.key(c.x, c.z); const a = this.grid.get(k); if (a) a.push(c); else this.grid.set(k, [c]); }
 
@@ -271,7 +293,7 @@ export class Traffic {
     c.brake = approach(c.brake, a < -0.7 || c.v < 0.25 ? 1 : 0, dt * 7);
     c.wait = c.v < 0.35 ? c.wait + dt : Math.max(0, c.wait - dt * 3);
     c.honk -= dt;
-    if (player && c.wait > 3.5 && c.honk <= 0) { c.honk = 5 + this.rng.next() * 7; this.onHonk?.(c.x, c.y + 1, c.z, c.kind === 'truck' || c.kind === 'bus'); }
+    if (player && c.wait > 3.5 && c.honk <= 0) { c.honk = 5 + this.rng.next() * 7; this.onHonk?.(c.x, c.y + 1, c.z, BIG.has(c.kind)); }
     // Kinematic bicycle
     c.h = wrapPi(c.h + ((c.v * Math.tan(c.steer)) / wb) * dt);
     c.x += Math.sin(c.h) * c.v * dt;
@@ -317,7 +339,7 @@ export class Traffic {
     const q = { x: c.x, y: c.y + D.hgt / 2, z: c.z };
     if (!c.body) {
       c.body = this.ph.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(q.x, q.y, q.z).setRotation(headingQuat(c.h)));
-      const mass = c.kind === 'truck' || c.kind === 'bus' ? 9000 : c.kind === 'moto' ? 260 : c.kind === 'minibus' ? 2300 : 1300;
+      const mass = BIG.has(c.kind) ? 9000 : c.kind === 'moto' ? 260 : c.kind === 'tuk' ? 420 : c.kind === 'minibus' ? 2300 : 1300;
       c.col = this.ph.tag(this.ph.world.createCollider(RAPIER.ColliderDesc.cuboid(D.wid / 2, D.hgt / 2 - 0.09, D.len / 2).setTranslation(0, 0.09, 0).setMass(mass).setFriction(0.35), c.body), 'traffic');
     }
     c.body.setNextKinematicTranslation(q);
