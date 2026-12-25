@@ -40,6 +40,7 @@ export const VIEWS = {
   etat3: [['#-2374,4280', 220, 200, 90, 8], ['#-4057,4342', 200, 200, 80, 8], ['#-3393,1075', 260, 200, 90, 8], ['#-2110,-8442', 900, 200, 330, 10], ['#-3737,365', 420, 200, 160, 8], ['#-2720,3867', 420, 200, 150, 8]],
   etat4: [['#-1940,3838', 380, 200, 150, 6], ['#2443,1905', 900, 200, 300, 6], ['#-6527,3389', 420, 200, 150, 8], ['#-7967,-6555', 520, 200, 190, 8], ['#-2571,3739', 420, 160, 160, 5], ['#-5449,4320', 700, 200, 260, 8]],
   rp1: [['#-7981,1250', 190, 200, 75, 3], ['#-1687,-4960', 170, 200, 70, 3], ['#-1808,464', 170, 200, 70, 3], ['#-6140,2700', 190, 200, 75, 4], ['#-4603,3770', 190, 200, 75, 4], ['#-5752,2412', 150, 200, 60, 3]],
+  rp3: [['#-7990,1235', 60, 200, 32, 3], ['#-8176,-6800', 85, 200, 42, 3], ['#-12293,98', 80, 200, 40, 3]],
   rp2: [['#-560,-648', 130, 200, 55, 3], ['#-8206,-6701', 190, 200, 75, 3], ['#-13104,-591', 190, 200, 75, 4], ['#-12293,98', 190, 200, 75, 3], ['#-2282,618', 160, 200, 65, 3], ['#594,-3833', 160, 200, 65, 3]],
   // Landmarks carried over from the KINSHASA 3D Blender add-on
   kin3d: [['soldat', 45, 200, 14, 5], ['victoire', 75, 30, 22, 9], ['equity', 160, 20, 45, 35], ['sozacom', 230, 190, 70, 50], ['mall', 120, 230, 35, 9], ['cfk', 330, 200, 120, 25], ['aba', 260, 190, 110, 4]],
@@ -55,7 +56,7 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (key) => {
     // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
-    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['etatA', 'etatB', 'etatC', 'etatD', 'etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['etatA', 'etatB', 'etatC', 'etatD', 'etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'rp3', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[key] = [];
     try {
       for (let k = 0; !(await page.evaluate(() => !!window.__SIM__?.world)); k++) { const e = bad.find((b) => b.startsWith(id + ': [boot]')); if (e || k > 150) throw new Error(e ? 'the city did not load' : 'no answer after 60 s'); await sleep(400); }
@@ -63,9 +64,9 @@ if (process.argv[1]?.endsWith('city.mjs')) {
         const ok = await page.evaluate((v) => { const S = window.__SIM__, at = v[0][0] === '@' ? v[0].slice(1).split(',').map(Number) : null, xz = v[0][0] === '#' ? v[0].slice(1).split(',').map(Number) : null, m = xz ? { x: xz[0], z: xz[1] } : at ? { x: (at[1] - 15.33) * 111319.5 * Math.cos((4.345 * Math.PI) / 180), z: (at[0] + 4.345) * 110574 } : S.world.landmarks.find((l) => l.id === v[0]) ?? (S.world[v[0]]?.x ? S.world[v[0]] : null); if (!m) return S.world.landmarks.map((l) => l.id).join(' '); const a = (v[2] * Math.PI) / 180, g = Math.max(0, S.earth.ground(m.x, m.z)), c = S.cam; c.x = m.x + Math.sin(a) * v[1]; c.z = m.z + Math.cos(a) * v[1]; c.y = Math.max(g + v[3], S.earth.ground(c.x, c.z) + 12); c.h = a + Math.PI; c.p = Math.atan2(c.y - g - v[4], v[1]); c.fov = 0.85; return ''; }, v);
         if (ok) { bad.push(`${id}: no ${v[0]} in ${ok}`); continue; }
         // Slow software rendering leaves the city little time to build itself: do it here, between two images
-        await page.evaluate(async () => { const { world, camera } = window.__SIM__, c = (camera ?? world.scene.activeCamera).globalPosition; for (let t = performance.now(), calm = 0; performance.now() - t < 14000 && calm < 6; ) { world.update(c.x, c.z, c.y, 60); calm = world.settled() ? calm + 1 : 0; await new Promise((r) => setTimeout(r, 15)); } });
+        await page.evaluate(async () => { const { world, cam } = window.__SIM__, c = cam.globalPosition ?? cam.position ?? cam; for (let t = performance.now(), calm = 0; performance.now() - t < 32000 && calm < 6; ) { world.update(c.x, c.z, c.y, 60); calm = world.settled() ? calm + 1 : 0; await new Promise((r) => setTimeout(r, 15)); } });
         await sleep(+(process.env.WAIT ?? 900));
-        done[key].push(await page.screenshot({ type: 'jpeg', quality: 88 }));
+        done[key].push(await page.screenshot({ type: 'jpeg', quality: 88, timeout: 60000 }));
       }
     } catch (e) { bad.push(id + ': ' + e.message.slice(0, 200)); }
     for (const e of new Set(errors)) if (!/ERR_ABORTED|404/.test(e)) bad.push(id + ': ' + e.slice(0, 300));
