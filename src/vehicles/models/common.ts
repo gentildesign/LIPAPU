@@ -1,3 +1,4 @@
+import { release } from '@/engine/canvas';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CockpitApi } from '../cockpits/core/types';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -61,11 +62,13 @@ export class ModelBuilder {
     this.kits.push({ kit: k, node, name });
     return { k, node };
   }
-  canvas(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, mip = true): DynamicTexture {
+  canvas(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, mip = true, live = false): DynamicTexture {
     const t = new DynamicTexture(this.name + name, { width: w, height: h }, this.scene, mip, Texture.TRILINEAR_SAMPLINGMODE);
     t.anisotropicFilteringLevel = 8;
     draw(t.getContext() as unknown as CanvasRenderingContext2D);
+    // Displays and panels are painted again later: they keep their canvas
     t.update(true);
+    if (!live) release(t);
     this.textures.push(t);
     return t;
   }

@@ -1,3 +1,4 @@
+import { settle } from '@/engine/canvas';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { hex, type Materials } from '@/engine/Materials';
@@ -64,6 +65,5 @@ export function flagTexture(M: Materials): DynamicTexture {
   c.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 17 : 44; c.lineTo(62 + r * Math.cos(a), 62 + r * Math.sin(a)); }
   c.fill();
-  t.update(true);
-  return t;
+  return settle(t);
 }

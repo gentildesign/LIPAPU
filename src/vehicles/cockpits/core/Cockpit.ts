@@ -1,3 +1,4 @@
+import { settle } from '@/engine/canvas';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -44,8 +45,8 @@ class Atlas {
   private y = 4;
   private row = 0;
   constructor(b: ModelBuilder, readonly name: string, readonly S: number, readonly G: number) {
-    this.tex = b.canvas(name, S, S, (c) => { c.fillStyle = '#4a4e52'; c.fillRect(0, 0, S, S); });
-    this.glow = b.canvas(name + 'g', G, G, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, G, G); });
+    this.tex = b.canvas(name, S, S, (c) => { c.fillStyle = '#4a4e52'; c.fillRect(0, 0, S, S); }, true, true);
+    this.glow = b.canvas(name + 'g', G, G, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, G, G); }, true, true);
   }
   alloc(w: number, h: number): [number, number] | null {
     w = Math.ceil(w); h = Math.ceil(h);
@@ -63,8 +64,8 @@ class Atlas {
     g.scale(this.G / this.S, this.G / this.S);
     for (const op of this.ops) { c.save(); g.save(); op(c, g); c.restore(); g.restore(); }
     g.restore();
-    this.tex.update(true);
-    this.glow.update(true);
+    settle(this.tex);
+    settle(this.glow);
   }
 }
 
@@ -381,7 +382,7 @@ export abstract class Cockpit implements CockpitApi {
    */
   protected legend(wpx: number, hpx: number, key: () => string, paint: Legend['paint']): [number, number, number, number] {
     const S = 1024, L = this.legendXY;
-    if (!this.legendTex) this.legendTex = this.b.canvas('ckLegend', S, S, (c) => { c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, S, S); });
+    if (!this.legendTex) this.legendTex = this.b.canvas('ckLegend', S, S, (c) => { c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, S, S); }, true, true);
     if (L.x + wpx > S - 2) { L.x = 2; L.y += L.row + 3; L.row = 0; }
     const g: Legend = { X: L.x, Y: L.y, W: wpx, H: hpx, key, paint, last: '' };
     L.x += wpx + 3; L.row = Math.max(L.row, hpx);
@@ -390,7 +391,7 @@ export abstract class Cockpit implements CockpitApi {
   }
   /** Display: a dynamic texture drawn `hz` times a second while powered. */
   protected screen(id: string, P: Panel, x: number, y: number, w: number, h: number, pw: number, ph: number, draw: Screen['draw'], o: { hz?: number; on?: () => boolean; bright?: () => number; bezel?: number; depth?: number; analog?: boolean; hud?: boolean } = {}): Screen {
-    const tex = this.b.canvas('ckS' + id, pw, ph, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, pw, ph); }, true);
+    const tex = this.b.canvas('ckS' + id, pw, ph, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, pw, ph); }, true, true);
     const sc: Screen = { id, tex, mat: null, w: pw, h: ph, hz: o.hz ?? 12, t: Math.random() * 0.1, on: o.on ?? (() => true), bright: o.bright ?? (() => 1), draw, dark: false, analog: !!o.analog };
     if (o.analog) this.matDefs.set('ckS' + id, () => this.b.paint('ckS' + id, '#ffffff', 0.22, 0, (m) => { m.maxSimultaneousLights = 6; m.albedoTexture = tex; m.emissiveTexture = tex; m.emissiveColor.set(1, 0.93, 0.8); m.emissiveIntensity = 0; m.environmentIntensity = 0.45; sc.mat = m; }));
     // Head-up display: the drawing lights the glass of the combiner and its black lets the outside through

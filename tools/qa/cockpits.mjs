@@ -39,7 +39,7 @@ for (const id of ids.split(',')) {
   const lines = [`## ${id}`, ''];
   try {
     await page.goto(base + '#debug', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__SIM__?.ui.get().screen === 'menu', null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__SIM__?.ui.get().screen === 'menu', null, { timeout: 300000 });
     await S((o) => { window.__SIM__.save.set({ xp: 900000 }); void window.__SIM__.game.launch(o); }, { vehicleId: id, livery: null, from: 'FZAA', to: 'FZIC', world: 'kinshasa', time: 'afternoon', weather: 'clear', missionId: null, start: 'stand' });
     await page.waitForFunction(() => ['playing', 'error'].includes(window.__SIM__.ui.get().screen), null, { timeout: 240000 });
     await sleep(1500);

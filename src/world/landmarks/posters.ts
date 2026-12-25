@@ -1,4 +1,5 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { settle, sheetScale } from '@/engine/canvas';
 import type { Materials } from '@/engine/Materials';
 
 /**
@@ -26,9 +27,13 @@ export const POSTERS = {
   sign: [0, 0.002, 1, SIGN / (2 * S + SIGN) - 0.002] as [number, number, number, number],
 };
 
-/** Paints the sheet once; every billboard shares it. */
+let sheet: DynamicTexture | null = null;
+/** Paints the sheet once; every billboard and flyover shares it until the city frees it. */
 export function posterTexture(M: Materials): DynamicTexture {
-  const t = new DynamicTexture('posters', { width: 4 * S, height: 2 * S + SIGN }, M.scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D;
+  if (sheet && sheet.getScene() === M.scene) return sheet;
+  const q = sheetScale(), t = (sheet = new DynamicTexture('posters', { width: 4 * S * q, height: (2 * S + SIGN) * q }, M.scene, true)), c = t.getContext() as unknown as CanvasRenderingContext2D;
+  t.onDisposeObservable.addOnce(() => { if (sheet === t) sheet = null; });
+  c.scale(q, q);
   t.anisotropicFilteringLevel = 8;
   ADS.forEach((a, i) => {
     const wide = i > 3, w = wide ? 1200 : 384, h = 512;
@@ -53,8 +58,7 @@ export function posterTexture(M: Materials): DynamicTexture {
   c.fillStyle = '#e2781c'; c.fillRect(0, 2 * S, 4 * S, SIGN);
   c.fillStyle = '#ffffff'; c.font = '900 92px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText("AÉROPORT INTERNATIONAL DE N'DJILI", 2 * S, 2 * S + SIGN / 2 + 4, 4 * S - 60);
-  t.update(true);
-  return t;
+  return settle(t);
 }
 
 function art(c: CanvasRenderingContext2D, a: Ad, x: number, y: number, k: number) {

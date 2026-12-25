@@ -1,3 +1,4 @@
+import { settle, sheetScale } from '@/engine/canvas';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { hex, type Materials } from '@/engine/Materials';
@@ -14,10 +15,12 @@ type C2 = CanvasRenderingContext2D;
 const rnd = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 function canvas(M: Materials, name: string, w: number, h: number) {
-  const t = new DynamicTexture(name, { width: w, height: h }, M.scene, true);
+  const q = sheetScale(), t = new DynamicTexture(name, { width: w * q, height: h * q }, M.scene, true);
   t.wrapU = t.wrapV = 1;
   t.anisotropicFilteringLevel = 8;
-  return { t, c: t.getContext() as unknown as C2 };
+  const c = t.getContext() as unknown as C2;
+  c.scale(q, q);
+  return { t, c };
 }
 
 /**
@@ -104,7 +107,7 @@ function facade(M: Materials, key: string, o: Facade): PBRMaterial {
         const lit = r();
         if (lit < (o.lit ?? 0.36)) { e.fillStyle = lit < 0.08 ? '#bcd6ff' : lit < 0.2 ? '#ffd08c' : '#ffb867'; e.fillRect(x, y + (blind < 0.35 ? wh * 0.5 : 0), ww, blind < 0.35 ? wh * 0.5 : wh); }
       }
-    for (const t of [A.t, E.t, R.t]) { t.uScale = 1 / (BAYS * o.bay); t.vScale = 1 / (FLOORS * o.floor); t.update(true); }
+    for (const t of [A.t, E.t, R.t]) { t.uScale = 1 / (BAYS * o.bay); t.vScale = 1 / (FLOORS * o.floor); settle(t); }
     m.albedoTexture = A.t;
     m.emissiveTexture = E.t;
     m.emissiveColor = hex('#ffffff');
@@ -131,7 +134,7 @@ function perforated(M: Materials): PBRMaterial {
         const x = (i + (j % 2) * 0.5) * p, y = (j + 0.5) * p, rr = p * (0.22 + 0.08 * Math.sin(i * 0.9 + j * 0.5));
         for (const [c, col] of [[A.c, '#20262b'], [R.c, 'rgb(0,200,0)']] as const) { c.fillStyle = col; c.beginPath(); c.arc(x % S, y, rr, 0, Math.PI * 2); c.fill(); }
       }
-    for (const t of [A.t, R.t]) { t.uScale = t.vScale = 1 / 2.4; t.update(true); }
+    for (const t of [A.t, R.t]) { t.uScale = t.vScale = 1 / 2.4; settle(t); }
     m.albedoTexture = A.t;
     m.metallicTexture = R.t;
     m.useRoughnessFromMetallicTextureGreen = true;
@@ -153,7 +156,7 @@ function blueGrid(M: Materials): PBRMaterial {
     A.c.lineWidth = S * 0.06;
     A.c.strokeRect(0, 0, S, S);
     A.t.uScale = A.t.vScale = 1 / 3;
-    A.t.update(true);
+    settle(A.t);
     m.albedoTexture = A.t;
     own(M, m, [A.t]);
   });
@@ -169,7 +172,7 @@ function bandedStone(M: Materials): PBRMaterial {
     A.c.fillStyle = '#4e4c49';
     A.c.fillRect(0, S * 0.82, S, S * 0.18);
     A.t.uScale = A.t.vScale = 1 / 2.2;
-    A.t.update(true);
+    settle(A.t);
     m.albedoTexture = A.t;
     own(M, m, [A.t]);
   });
@@ -185,7 +188,7 @@ function ribbed(M: Materials, key: string, color: string): PBRMaterial {
     for (let i = 0; i < 26; i++) { A.c.fillStyle = `rgba(${r() < 0.4 ? '104,58,34' : '150,132,104'},${0.05 + r() * 0.13})`; A.c.fillRect(r() * S, r() * S, 4 + r() * 16, 30 + r() * 120); }
     grain(A.c, S, S, r, 1800, 0.1);
     A.t.uScale = A.t.vScale = 0.5;
-    A.t.update(true);
+    settle(A.t);
     m.albedoTexture = A.t;
     m.backFaceCulling = false;
     m.twoSidedLighting = true;
@@ -203,7 +206,7 @@ function panels(M: Materials, key: string, color: string, joint: string, w: numb
     grain(A.c, S, S, r, 7000, 0.1);
     A.t.uScale = 1 / (n * w);
     A.t.vScale = 1 / (n * h);
-    A.t.update(true);
+    settle(A.t);
     m.albedoTexture = A.t;
     own(M, m, [A.t]);
   });
@@ -218,7 +221,7 @@ function mottled(M: Materials, key: string, color: string, stain: string, rough:
     for (let i = 0; i < 44; i++) { const x = r() * S, y = r() * S, R = 20 + r() * 80; for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { const g = A.c.createRadialGradient(x + ox, y + oy, 1, x + ox, y + oy, R); g.addColorStop(0, stain + '55'); g.addColorStop(1, stain + '00'); A.c.fillStyle = g; A.c.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R); } }
     grain(A.c, S, S, r, 9000, 0.14, 4);
     A.t.uScale = A.t.vScale = 1 / size;
-    A.t.update(true);
+    settle(A.t);
     m.albedoTexture = A.t;
     own(M, m, [A.t]);
   });

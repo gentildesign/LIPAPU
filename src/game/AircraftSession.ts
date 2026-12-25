@@ -772,6 +772,7 @@ export class AircraftSession extends Session {
     this.setHeadlamp((this.sys ? this.sys.lamps.landing || this.sys.lamps.taxi : this.lights) && S.anyRunning && S.agl < 320, lx, ly, lz, v.x, v.y, v.z, 0.9, this.jet ? 2.4 : 3);
     this.model.update(dt, tel, { pitch: c.pitch, roll: c.roll, yaw: c.yaw });
     this.model.setView(this.rig.mode);
+    this.stage.reading = this.rig.mode === 'cockpit';
     // Name of the cockpit control under the mouse
     this.hoverT -= dt;
     if (this.hoverT <= 0) { this.hoverT = 0.08; live.hover = this.rig.mode === 'cockpit' && I.pointer.on && !I.isDragging ? (this.model.pick(I.pointer.x, I.pointer.y) ?? '') : ''; }
@@ -974,6 +975,7 @@ export class AircraftSession extends Session {
     return this.sim.pose;
   }
   dispose() {
+    this.stage.reading = false;
     this.earth.onMove = null;
     this.earth.onWorld = null;
     input.onCanvasClick = null;

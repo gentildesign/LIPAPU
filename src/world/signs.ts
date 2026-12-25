@@ -1,5 +1,6 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { settle, sheetScale } from '@/engine/canvas';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 
 export const SIGN_COLS = 4;
@@ -19,9 +20,10 @@ const NAMES: [string, string, string, string?][] = [
 
 export function createSignTexture(scene: Scene): DynamicTexture {
   const W = 2048, H = 2048, cw = W / SIGN_COLS, ch = H / SIGN_ROWS;
-  const t = new DynamicTexture('signs', { width: W, height: H }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+  const q = sheetScale(), t = new DynamicTexture('signs', { width: W * q, height: H * q }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
   t.anisotropicFilteringLevel = 8;
   const c = t.getContext() as unknown as CanvasRenderingContext2D;
+  c.scale(q, q);
   for (let k = 0; k < SIGN_COLS * SIGN_ROWS; k++) {
     const [name, bg, fg, sub] = NAMES[k % NAMES.length];
     const alt = k >= NAMES.length;
@@ -44,6 +46,5 @@ export function createSignTexture(scene: Scene): DynamicTexture {
     for (let i = 0; i < 26; i++) c.fillRect(x + ((k * 97 + i * 53) % cw), y + ((k * 31 + i * 71) % ch), 30 + ((i * 17) % 60), 2);
     c.globalAlpha = 1;
   }
-  t.update(true);
-  return t;
+  return settle(t);
 }

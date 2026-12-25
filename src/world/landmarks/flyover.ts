@@ -1,5 +1,4 @@
 import type { Material } from '@babylonjs/core/Materials/material';
-import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { NOISE, type Materials } from '@/engine/Materials';
 import { SurfacePlugin } from '@/engine/SurfacePlugin';
@@ -15,13 +14,12 @@ export function flyoverMaterial(M: Materials, posters: boolean): Material {
   const m = M.pbr(posters ? 'deckKin' : 'deckPlain', '#aaa598', 0.9) as PBRMaterial;
   if (m.metadata) return m;
   m.metadata = true;
-  let sheet: BaseTexture | null = null;
   new SurfacePlugin(m, {
     name: posters ? 'flyoverkin' : 'flyover',
     attributes: { aDeck: 'vec4' },
     varyings: ['vec4 vDeck'],
     vertex: 'vDeck=aDeck;',
-    samplers: posters ? { kAds: () => (sheet ??= posterTexture(M)) } : {},
+    samplers: posters ? { kAds: () => posterTexture(M) } : {},
     uniforms: ['kP'],
     functions: NOISE,
     bind: (set) => set('kP', atmo.wetness, atmo.night, 0, 0),

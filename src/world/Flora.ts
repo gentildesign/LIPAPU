@@ -1,3 +1,4 @@
+import { settle } from '@/engine/canvas';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -145,7 +146,7 @@ function leafTexture(scene: Scene, kind: LeafKind): DynamicTexture {
       c.stroke();
     }
   }
-  t.update(true);
+  settle(t);
   t.hasAlpha = true;
   t.wrapU = t.wrapV = 0;
   return t;

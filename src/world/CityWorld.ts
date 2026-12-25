@@ -373,7 +373,8 @@ export class CityWorld implements World {
   }
 
   private async buildRails({ scene, mats }: WorldContext, breathe: () => Promise<void> | null) {
-    const g = new Geo(), b = new Geo(), fine = this.id !== 'paris';
+    // A rail is 7 cm wide: only the cells around the viewer draw theirs, the ballast alone shows from afar
+    const cells = new Map<string, Geo>(), b = new Geo(), fine = this.id !== 'paris';
     for (const l of this.meta.rails) {
       for (let i = 0; i + 1 < l.length; i++) {
         const [ax, az] = l[i], [bx, bz] = l[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -383,12 +384,14 @@ export class CityWorld implements World {
           const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n, h0 = this.height(x0, z0) + 0.12, h1 = this.height(x1, z1) + 0.12;
           if (h0 < 0.2 || h1 < 0.2) continue;
           b.quad([x0 - nx * 1.6, h0, z0 - nz * 1.6], [x0 + nx * 1.6, h0, z0 + nz * 1.6], [x1 + nx * 1.6, h1, z1 + nz * 1.6], [x1 - nx * 1.6, h1, z1 - nz * 1.6], [0, 1, 0]);
-          if (fine) for (const s of [-0.53, 0.53]) g.beam([x0 + nx * s, h0 + 0.08, z0 + nz * s], [x1 + nx * s, h1 + 0.08, z1 + nz * s], 0.07, 0.14);
+          if (!fine) continue;
+          const key = Math.floor(x0 / 512) + '_' + Math.floor(z0 / 512), g = cells.get(key) ?? cells.set(key, new Geo()).get(key)!;
+          for (const s of [-0.53, 0.53]) g.beam([x0 + nx * s, h0 + 0.08, z0 + nz * s], [x1 + nx * s, h1 + 0.08, z1 + nz * s], 0.07, 0.14);
         }
       }
       await breathe();
     }
-    if (!g.empty) this.extra.push(g.mesh('rails', scene, mats.pbr('rail', '#6e6259', 0.45, 0.8)));
+    for (const g of cells.values()) { const m = g.mesh('rails', scene, mats.pbr('rail', '#6e6259', 0.45, 0.8)); m.addLODLevel(900, null); this.extra.push(m); }
     if (!b.empty) this.extra.push(b.mesh('ballast', scene, mats.pbr('ballast', '#5f564c', 0.95)));
   }
 

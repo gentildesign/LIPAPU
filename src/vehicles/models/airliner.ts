@@ -1,3 +1,4 @@
+import { sheetScale } from '@/engine/canvas';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -250,7 +251,7 @@ export class AirlinerModel implements VehicleModel {
 
   // ------------------------------------------------------------ surfaces and lights
   private surfaces(): (n: string) => Material {
-    const { b, mats, L, D, def } = this, player = this.detail === 'player', k = player ? 1 : 0.5, base = L.body, cache = new Map<string, Material>();
+    const { b, mats, L, D, def } = this, player = this.detail === 'player', k = sheetScale() * (player ? 1 : 0.5), base = L.body, cache = new Map<string, Material>();
     const body = b.canvas('livery', 4096 * k, 1024 * k, (x) => paintBody(x, 4096 * k, 1024 * k, D, L, REG)), glow = b.canvas('glow', 2048 * k, 512 * k, (x) => paintGlow(x, 2048 * k, 512 * k, D)), fin = b.canvas('fin', 512 * k, 512 * k, (x) => paintFin(x, 512 * k, 512 * k, L));
     const both = (m: PBRMaterial) => { m.backFaceCulling = false; m.twoSidedLighting = true; }, gloss = (m: PBRMaterial) => { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.5; m.clearCoat.roughness = 0.12; };
     const make = (n: string): Material => {

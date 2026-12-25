@@ -166,10 +166,17 @@ export class Stage {
   }
 
   /** Called again when the window changes size. */
+  private fine = false;
+  /** Inside a cockpit there is small lettering to read, and far less to draw: the picture gets finer on small screens. */
+  set reading(on: boolean) {
+    if (on === this.fine) return;
+    this.fine = on;
+    this.applyScale();
+  }
   applyScale() {
     const real = window.devicePixelRatio || 1, c = this.engine.getRenderingCanvas(), area = (c?.clientWidth || 1280) * (c?.clientHeight || 720);
     // A phone packs three pixels into one point of the page: counting points alone would leave a blurred picture on a small, sharp screen
-    const least = Math.min(real, Math.sqrt(SHARP[this.q.level] / area));
+    const least = Math.min(real, Math.sqrt((SHARP[this.q.level] * (this.fine ? 1.6 : 1)) / area));
     const px = Math.max(Math.min(real, this.q.level === 'low' ? 1 : 1.5) * this.q.scale, least);
     this.engine.setHardwareScalingLevel(1 / (px * settings.get().renderScale * this.scale));
   }
