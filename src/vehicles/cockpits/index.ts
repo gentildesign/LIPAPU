@@ -3,7 +3,7 @@ import type { VehicleDef } from '../catalog';
 import type { ModelBuilder } from '../models/common';
 import type { Dims } from '../models/shapes';
 import type { Deck } from './core/controls';
-import { Lokele72 } from './atr72/Lokele72';
+import { Lokele72, TAN } from './atr72/Lokele72';
 import { SideStickLiner, STICK_STYLES } from './airbus/SideStickLiner';
 import { LikasiN800, YOKE_STYLES } from './n800/LikasiN800';
 import { fitted } from './fit';
@@ -14,6 +14,8 @@ import { FighterPit, type FighterFrame } from './fighter/FighterPit';
 export type CockpitFactory = (b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef) => Deck;
 export const COCKPITS: Record<string, CockpitFactory> = {
   trainer: (b, D, home, def) => new Moineau172(b, D, home, def),
+  twin: fitted('trainer', 1.04, (b, D, home, def) => new Moineau172(b, D, home, def)),
+  utility: fitted('atr', 0.88, (b, D, home, def) => new Lokele72(b, D, home, def, TAN)),
   atr: (b, D, home, def) => new Lokele72(b, D, home, def),
   n800: (b, D, home, def) => new LikasiN800(b, D, home, def),
   narrow: (b, D, home, def) => new SideStickLiner(b, D, home, def),

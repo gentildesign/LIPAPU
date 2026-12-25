@@ -1,18 +1,14 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { V3 } from '@/engine/Geo';
 import { hex, type Materials } from '@/engine/Materials';
 import { atmo } from '@/weather/atmosphere';
 import { Rng, clamp, smoothstep } from '@/core/math';
-import { T } from '@/core/i18n';
 import { CAMERA_MODES, type CameraMode, type Telemetry } from '@/core/types';
 import type { AircraftSpec, VehicleDef } from '../catalog';
-import { ModelBuilder, pickSpot, wheel, wing, type VehicleModel, type WingSection } from './common';
-import type { HotSpot } from './deck';
-import { drawEicas, drawNd, drawPfd } from './displays';
+import { ModelBuilder, wheel, wing, type VehicleModel, type WingSection } from './common';
 import { FIGHTER_PITS } from '../cockpits';
 import type { Deck as Cockpit } from '../cockpits/core/controls';
 import { GlowBatch } from '@/world/GlowPoints';
@@ -72,18 +68,14 @@ export class FighterModel implements VehicleModel {
   private plumes: TransformNode[] = [];
   private readonly plume = { level: 0, time: 0 };
   private hot!: PBRMaterial;
-  private inner: Mesh[] = [];
   private hide: Mesh[] = [];
   private deck: Mesh[] = [];
   private lights: Mesh[] = [];
-  private screens: DynamicTexture | null = null;
-  private screenT = 0;
   private t = 0;
   readonly wingTip: V3;
   readonly modes: CameraMode[] = CAMERA_MODES;
   readonly wing: { p: V3; to: V3 };
   readonly gear: { p: V3; to: V3 };
-  private spots: HotSpot[] = [];
 
   constructor(scene: Scene, mats: Materials, readonly def: VehicleDef, detail: 'player' | 'parked' = 'player') {
     const s = def.spec as AircraftSpec, S = SHAPES[def.id] ?? SHAPES.falcon, b = (this.b = new ModelBuilder(scene, mats, 'jet_' + def.id + (detail === 'parked' ? 'P' : '')));
@@ -171,7 +163,6 @@ export class FighterModel implements VehicleModel {
       // Seat seen through the canopy from outside; the interactive cockpit has its own
       can.k.to('panelD').box(0, C.y - 0.25, eyeZ - 0.45, 0.5, 0.75, 0.16);
     } else {
-      if (detail === 'player') this.cockpit(C, eyeZ);
       fr.to('panelD').box(0, C.y - 0.25, eyeZ - 0.45, 0.5, 0.75, 0.16);
     }
     // Pitot
@@ -207,13 +198,10 @@ export class FighterModel implements VehicleModel {
         case 'steel': return mats.pbr('airSteel', '#a9afb2', 0.4, 0.75);
         case 'tyre': return mats.pbr('tyre', '#161616', 0.85);
         case 'rim': return mats.pbr('airRim', '#9aa0a3', 0.4, 0.8);
-        case 'screen': return mats.pbr(P + 'Scr', '#000000', 0.25, 0, (m) => { m.emissiveTexture = this.screens; m.emissiveColor.set(1, 1, 1); m.emissiveIntensity = 0.85; });
-        case 'panel': return mats.cabin('cpPanel', '#4a5358', 0.8);
         case 'panelD': return mats.cabin('cpPanelD', '#2a3035', 0.85, 1.6);
         default: return mats.pbr('cpKnob', '#d7dadb', 0.4, 0.4);
       }
     });
-    for (const m of groups.get('cockpit') ?? []) this.inner.push(m);
     // The interactive cockpit is drawn only from the cockpit view
     for (const [name, ms] of groups) if (name.startsWith('deck')) this.deck.push(...ms);
     this.hide.push(...(groups.get('canopy') ?? []));
@@ -223,20 +211,6 @@ export class FighterModel implements VehicleModel {
     mk((g) => { const f = S.fins[0]; g.add(0, f.y + f.h * Math.cos(f.cant), f.z - f.sweep, 2.4, 2.5, 2.6, 0.3, [0, 0, 0], 0.3); });
     mk((g) => g.add(0, -gh * 0.5, s.nose + 0.15, 4, 3.9, 3.5, 0.35));
     mk((g) => { for (const n of S.nozzles) g.add(n.x, n.y, n.z - 1.2, 3.2, 1.5, 0.55, n.r * 2.1, [0, 0, -1]); });
-  }
-
-  private cockpit(C: Shape['canopy'], z: number) {
-    const k = this.b.part('cockpit').k, w = C.w * 0.94, y = C.y + 0.1;
-    this.screens = this.b.canvas('screens', 1536, 512, (c) => { c.fillStyle = '#05080b'; c.fillRect(0, 0, 1536, 512); }, false);
-    k.to('panelD').loft([[[-w, y - 0.06, z + 0.62], [w, y - 0.06, z + 0.62], [w * 0.86, y + 0.0, z + 0.6], [-w * 0.86, y + 0.0, z + 0.6]], [[-w * 0.8, y - 0.16, z + 1.0], [w * 0.8, y - 0.16, z + 1.0], [w * 0.6, y - 0.07, z + 1.0], [-w * 0.6, y - 0.07, z + 1.0]]], { flat: true, capStart: true });
-    k.to('panel').quad([-w, y - 0.6, z + 0.56], [w, y - 0.6, z + 0.56], [w, y - 0.03, z + 0.64], [-w, y - 0.03, z + 0.64], [0, 0, -1]);
-    for (const [x0, x1, u] of [[-w * 0.96, -w * 0.36, 0], [-w * 0.3, w * 0.3, 1], [w * 0.36, w * 0.96, 2]]) k.to('screen').quad([x0, y - 0.36, z + 0.585], [x1, y - 0.36, z + 0.585], [x1, y - 0.07, z + 0.625], [x0, y - 0.07, z + 0.625], [0, 0, -1], [u / 3, 0, (u + 1) / 3, 1]);
-    for (const s of [-1, 1]) { k.to('panel').box(s * w * 0.86, y - 0.55, z, w * 0.34, 0.4, 1.4); for (let i = 0; i < 8; i++) k.to('knob').cyl(s * w * 0.86, y - 0.15, z + 0.45 - i * 0.09, 0.013, 0.025, 6); }
-    k.to('panelD').tube([[w * 0.72, y - 0.2, z + 0.2], [w * 0.7, y - 0.03, z + 0.24]], 0.028, 8);
-    k.to('panelD').box(-w * 0.72, y - 0.16, z + 0.2, 0.07, 0.12, 0.13);
-    this.spots.push({ p: [w * 0.03, y - 0.2, z + 0.6], r: 0.16, label: T('Navigation map'), act: 'map' }, { p: [-w * 0.72, y - 0.1, z + 0.2], r: 0.09, label: T('Afterburner'), act: 'afterburner' }, { p: [-w * 0.86, y - 0.15, z + 0.42], r: 0.05, label: T('Landing gear'), act: 'gear' }, { p: [w * 0.86, y - 0.15, z + 0.42], r: 0.05, label: T('Engine start'), act: 'engine' }, { p: [w * 0.86, y - 0.15, z + 0.15], r: 0.05, label: T('Lights'), act: 'lights' });
-    // Head-up display combiner frame
-    for (const s of [-1, 1]) k.to('panelD').beam([s * 0.13, y - 0.01, z + 0.72], [s * 0.12, y + 0.24, z + 0.6], 0.012);
   }
 
   setView(mode: CameraMode) {
@@ -266,9 +240,9 @@ export class FighterModel implements VehicleModel {
     const c = this.interactive;
     return c ? c.views[c.view].fov : 1;
   }
-  pick(px: number, py: number): HotSpot | null {
-    if (this.interactive) { const label = this.interactive.hover(px, py); return label ? { p: [0, 0, 0], r: 0, label } : null; }
-    return pickSpot(this.root, this.spots, px, py);
+  /** Name of the cockpit control under a point of the page. */
+  pick(px: number, py: number): string | null {
+    return this.interactive?.hover(px, py) ?? null;
   }
 
   update(dt: number, t: Telemetry, ctl: { pitch: number; roll: number; yaw: number }) {
@@ -294,7 +268,6 @@ export class FighterModel implements VehicleModel {
     this.lights[2].setEnabled(lp ? (lp.landing || lp.taxi) && t.gear > 0.5 : t.lights && t.gear > 0.5);
     this.lights[3].setEnabled(ab > 0.1);
     if (this.mode === 'cockpit' && this.interactive) this.interactive.update(dt, t, ctl);
-    if (this.screens) { this.screenT -= dt; if (this.screenT <= 0) { this.screenT = 0.08; const c = this.screens.getContext() as unknown as CanvasRenderingContext2D; c.save(); drawPfd(c, 512, t); c.translate(512, 0); drawNd(c, 512, t); c.translate(512, 0); drawEicas(c, 512, 512, t); c.restore(); this.screens.update(true); } }
   }
   dispose() {
     this.interactive?.dispose();

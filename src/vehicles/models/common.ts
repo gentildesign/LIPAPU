@@ -4,7 +4,6 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Material } from '@babylonjs/core/Materials/material';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
@@ -13,7 +12,6 @@ import type { Materials } from '@/engine/Materials';
 import { castShadow } from '@/engine/Stage';
 import { hex } from '@/engine/Materials';
 import type { CameraMode, Telemetry } from '@/core/types';
-import type { HotSpot } from './deck';
 
 export interface VehicleModel {
   readonly root: TransformNode;
@@ -37,7 +35,7 @@ export interface VehicleModel {
   /** Shows the inside or the outside. */
   setView(mode: CameraMode): void;
   /** Cockpit control under a point of the screen, in page pixels. */
-  pick(px: number, py: number): HotSpot | null;
+  pick(px: number, py: number): string | null;
   update(dt: number, t: Telemetry, ctl: { pitch: number; roll: number; yaw: number }): void;
   dispose(): void;
 }
@@ -162,22 +160,4 @@ export function wheel(k: Kit, c: V3, r: number, w: number, seg = 24, tyre = 'tyr
   k.to(tyre).drum(a, b, [[0, r * 0.62], [0.02, r * 0.86], [0.16, r], [0.84, r], [0.98, r * 0.86], [1, r * 0.62]], seg);
   k.to(rim).drum(a, b, [[0.0, r * 0.62], [0.12, r * 0.55], [0.2, r * 0.2], [0.1, r * 0.12], [0.1, 0]], seg);
   k.to(rim).drum(b, a, [[0.0, r * 0.62], [0.12, r * 0.55], [0.2, r * 0.2], [0.1, r * 0.12], [0.1, 0]], seg);
-}
-
-const W0 = new Vector3(), W1 = new Vector3(), I = Matrix.Identity();
-/** Nearest cockpit control to a point of the page. */
-export function pickSpot(root: TransformNode, spots: HotSpot[], px: number, py: number): HotSpot | null {
-  const scene = root.getScene(), cam = scene.activeCamera, e = scene.getEngine(), c = e.getRenderingCanvas();
-  if (!cam || !c || !spots.length) return null;
-  const w = c.clientWidth, h = c.clientHeight, vp = cam.viewport.toGlobal(w, h), M = root.computeWorldMatrix(true), F = cam.getDirection(Vector3.Forward()), k = h / 2 / Math.tan(cam.fov / 2);
-  let best: HotSpot | null = null, bd = 1e9;
-  for (const s of spots) {
-    Vector3.TransformCoordinatesFromFloatsToRef(s.p[0], s.p[1], s.p[2], M, W0);
-    const depth = Vector3.Dot(W0.subtractToRef(cam.globalPosition, W1), F);
-    if (depth < 0.1) continue;
-    Vector3.ProjectToRef(W0, I, scene.getTransformMatrix(), vp, W1);
-    const d = Math.hypot(W1.x - px, W1.y - py), r = Math.max(14, (s.r / depth) * k);
-    if (d < r && d / r < bd) { bd = d / r; best = s; }
-  }
-  return best;
 }

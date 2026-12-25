@@ -77,7 +77,7 @@ const LIGHTS = ['lt.nav', 'lt.beacon', 'lt.strobe', 'lt.landL', 'lt.landR', 'lt.
 
 /** Switch positions of a ready aircraft (before engine start) and of a flying one, per family. */
 const READY: Record<Family, Sw> = {
-  piston: { bat: 1, alt: 1, stbyBat: 1, avn1: 1, avn2: 1, mag: 3, mix: 1, fuelSel: 1, fuelShut: 0, fuelPump: 0, pitot: 0, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.land': 0, 'lt.taxi': 0, 'dim.panel': 0.6, 'dim.stby': 0.6, 'dim.ped': 0.5, 'dim.glare': 0.3, 'dim.avn': 1, 'lt.cabin': 0 },
+  piston: { bat: 1, alt: 1, stbyBat: 1, avn1: 1, avn2: 1, mag: 3, mix: 1, mag2: 3, mix2: 1, alt2: 1, prop1: 1, prop2: 1, fuelSel: 1, fuelShut: 0, fuelPump: 0, pitot: 0, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.land': 0, 'lt.taxi': 0, 'dim.panel': 0.6, 'dim.stby': 0.6, 'dim.ped': 0.5, 'dim.glare': 0.3, 'dim.avn': 1, 'lt.cabin': 0 },
   atr: { bat: 1, dcgen1: 1, dcgen2: 1, acwgen1: 1, acwgen2: 1, extpwr: 1, pump1: 1, pump2: 1, xfeed: 0, startSel: 0, cl1: 0, cl2: 0, hydBlue: 1, hydGreen: 1, hydAux: 0, hydXfeed: 0, bleed1: 1, bleed2: 1, pack1: 1, pack2: 1, xvalve: 0, probes1: 1, probes2: 1, wshL: 1, wshR: 1, deiceAF: 0, deiceEng1: 0, deiceEng2: 0, fireH1: 0, fireH2: 0, pwrMgt: 0, emerExit: 1, seatbelt: 1, nosmoke: 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.strobe': 0, 'lt.landL': 0, 'lt.landR': 0, 'lt.taxi': 0, 'lt.logo': 1, 'lt.wing': 0, 'lt.dome': 1, 'lt.storm': 0, 'dim.panel': 0.6, 'dim.flood': 0.3, ann: 1, park: 1 },
   airbus: { bat1: 1, bat2: 1, gen1: 1, gen2: 1, apuGen: 1, extPwr: 0, apuMaster: 1, apuStart: 1, apuBleed: 1, pumpL1: 1, pumpL2: 1, pumpC1: 1, pumpC2: 1, pumpR1: 1, pumpR2: 1, xfeed: 0, hydG: 1, hydY: 1, hydB: 1, ptu: 1, bleed1: 1, bleed2: 1, pack1: 1, pack2: 1, xbleed: 1, wingAI: 0, engAI1: 0, engAI2: 0, probeHeat: 0, seatbelt: 1, nosmoke: 1, emerExit: 1, master1: 0, master2: 0, engMode: 1, 'lt.strobe': 1, 'lt.beacon': 0, 'lt.wing': 0, 'lt.navlogo': 1, 'lt.turnoff': 0, 'lt.landL': 0, 'lt.landR': 0, 'lt.nose': 0, 'lt.dome': 1, ann: 1, 'dim.ovhd': 0.6, 'dim.mainInteg': 0.6, 'dim.mainFlood': 0.2, 'dim.pedFlood': 0.2, abrk: 0, park: 1 },
   boeing: { bat: 1, stbyPwr: 1, grdPwr: 0, gen1: 1, gen2: 1, apuGen1: 1, apuGen2: 1, apu: 1, apuBleed: 1, pumpFL: 1, pumpAL: 1, pumpFR: 1, pumpAR: 1, pumpCL: 0, pumpCR: 0, xfeed: 0, hydE1: 1, hydE2: 1, hydX1: 1, hydX2: 1, bleed1: 1, bleed2: 1, packL: 1, packR: 1, isol: 1, probeA: 0, probeB: 0, wheatL1: 1, wheatL2: 1, wheatR1: 1, wheatR2: 1, wingAI: 0, engAI1: 0, engAI2: 0, start1: 1, start2: 1, ignSel: 0, lever1: 0, lever2: 0, seatbelt: 2, nosmoke: 2, emerExit: 1, 'lt.landL': 0, 'lt.landR': 0, 'lt.turnoff': 0, 'lt.taxi': 0, 'lt.logo': 1, 'lt.nav': 1, 'lt.beacon': 0, 'lt.wing': 0, 'lt.dome': 1, 'dim.panel': 0.6, 'dim.flood': 0.2, abrk: 1, park: 1 },
@@ -85,14 +85,14 @@ const READY: Record<Family, Sw> = {
 };
 /** What changes once the engines turn: generators, pumps, lights, start selectors back to normal. */
 const RUNNING: Record<Family, Sw> = {
-  piston: { 'lt.beacon': 1, 'lt.strobe': 1, fuelPump: 0, mag: 3, mix: 1 },
+  piston: { 'lt.beacon': 1, 'lt.strobe': 1, fuelPump: 0, mag: 3, mix: 1, mag2: 3, mix2: 1, prop1: 1, prop2: 1 },
   atr: { extpwr: 0, cl1: 2, cl2: 2, startSel: 0, 'lt.beacon': 1, 'lt.strobe': 1, park: 0 },
   airbus: { master1: 1, master2: 1, engMode: 1, apuBleed: 0, extPwr: 0, 'lt.beacon': 1, 'lt.strobe': 2, 'lt.nose': 1, abrk: 3, park: 0 },
   boeing: { lever1: 1, lever2: 1, start1: 1, start2: 1, apuBleed: 0, 'lt.beacon': 1, 'lt.taxi': 1, pumpCL: 1, pumpCR: 1, park: 0 },
   fighter: { jfs: 0, engMaster: 1, throttleOff: 0, 'lt.beacon': 1, 'lt.strobe': 1, park: 0, seatArm: 1, canopy: 0 },
 };
 const COLD: Record<Family, Sw> = {
-  piston: { bat: 0, alt: 0, stbyBat: 0, avn1: 0, avn2: 0, mag: 0, mix: 0, 'lt.nav': 0 },
+  piston: { bat: 0, alt: 0, stbyBat: 0, avn1: 0, avn2: 0, mag: 0, mix: 0, mag2: 0, mix2: 0, alt2: 0, 'lt.nav': 0 },
   atr: { bat: 0, extpwr: 0, pump1: 0, pump2: 0, 'lt.nav': 0, 'lt.logo': 0, 'lt.dome': 0 },
   airbus: { bat1: 0, bat2: 0, apuMaster: 0, apuStart: 0, apuBleed: 0, extPwr: 0, 'lt.navlogo': 0, 'lt.dome': 0 },
   boeing: { bat: 0, apu: 0, apuBleed: 0, 'lt.nav': 0, 'lt.logo': 0, 'lt.dome': 0 },
@@ -100,7 +100,7 @@ const COLD: Record<Family, Sw> = {
 };
 
 /** Family of the interactive cockpit by aircraft; the others keep the systems of the base game. */
-export const FAMILY: Record<string, Family> = { trainer: 'piston', atr: 'atr', narrow: 'airbus', wide: 'airbus', x900: 'airbus', bizjet: 'airbus', n800: 'boeing', regional: 'boeing', d9: 'boeing', t300: 'boeing', cargo: 'boeing', falcon: 'fighter', raptor: 'fighter', viper: 'fighter' };
+export const FAMILY: Record<string, Family> = { trainer: 'piston', twin: 'piston', atr: 'atr', utility: 'atr', narrow: 'airbus', wide: 'airbus', x900: 'airbus', bizjet: 'airbus', n800: 'boeing', regional: 'boeing', d9: 'boeing', t300: 'boeing', cargo: 'boeing', falcon: 'fighter', raptor: 'fighter', viper: 'fighter' };
 
 export class AircraftSystems {
   /** Positions of every switch, knob and lever, by name ('bat', 'lt.nav', 'master1'...). */
@@ -188,7 +188,7 @@ export class AircraftSystems {
   /** Engines stopped by the key of the game: fuel shut and starters off, so that nothing restarts them. */
   shutdown() {
     const f = this.family, s = this.sw;
-    if (f === 'piston') { s.mix = 0; s.mag = 0; }
+    if (f === 'piston') { s.mix = s.mix2 = 0; s.mag = s.mag2 = 0; }
     if (f === 'atr') { s.cl1 = s.cl2 = 0; }
     if (f === 'airbus') { s.master1 = s.master2 = 0; }
     if (f === 'boeing') { s.lever1 = s.lever2 = 0; }
@@ -239,7 +239,7 @@ export class AircraftSystems {
     // --- electrical
     const anyRun = run.some(Boolean);
     if (f === 'piston') {
-      const altOn = s.bat > 0 && s.alt > 0 && this.get('cb.altfld') === 0 && run[0] && this.eng[0].rpm > 900;
+      const altOn = s.bat > 0 && this.get('cb.altfld') === 0 && run.some((r, i) => r && (i ? s.alt2 : s.alt) > 0 && this.eng[i].rpm > 900);
       this.charge = clamp01(this.charge + dt * (altOn ? 0.004 : s.bat > 0 ? -0.0004 : 0));
       this.batV = 22.5 + this.charge * 2.3;
       this.dcV = s.bat > 0 ? (altOn ? 28.2 : this.batV) : 0;
@@ -333,13 +333,14 @@ export class AircraftSystems {
     const running = sim.running[i], starting = sim.starting[i] !== 0, dc = this.dcV > 20;
     let crank = false, fuelOn = true, ign = true, cut = false;
     if (f === 'piston') {
-      ign = s.mag > 0;
-      fuelOn = s.mix > 0.08 && s.fuelShut === 0 && this.tank[s.fuelSel === 0 ? 0 : s.fuelSel === 2 ? 1 : 0] + (s.fuelSel === 1 ? this.tank[1] : 0) > 0.05;
-      crank = s.mag === 4 && dc;
-      cut = s.mag === 0 || s.mix < 0.08;
+      const mag = i ? s.mag2 : s.mag, mix = i ? s.mix2 : s.mix;
+      ign = mag > 0;
+      fuelOn = mix > 0.08 && s.fuelShut === 0 && this.tank[s.fuelSel === 0 ? 0 : s.fuelSel === 2 ? 1 : 0] + (s.fuelSel === 1 ? this.tank[1] : 0) > 0.05;
+      crank = mag === 4 && dc;
+      cut = mag === 0 || mix < 0.08;
     } else if (f === 'atr') {
       const cl = k === 1 ? s.cl1 : s.cl2, fire = this.get('fireH' + k) > 0;
-      fuelOn = !fire && (cl > 0 && (k === 1 ? s.pump1 : s.pump2) + s.xfeed > 0 || (cl > 0 && sim.altitude < 4500));
+      fuelOn = !fire && (cl > 0 && (this.n === 1 ? s.pump1 + s.pump2 : k === 1 ? s.pump1 : s.pump2) + s.xfeed > 0 || (cl > 0 && sim.altitude < 4500));
       const pb = this.get('start' + k) > 0, sel = s.startSel;
       crank = pb && sel > 0 && dc;
       ign = sel > 0 && sel < 4;
@@ -391,25 +392,27 @@ export class AircraftSystems {
     const lit = running || (starting && E.n2 > 0.2);
     const egtWant = lit ? (prop ? 520 + n1 * 230 : 380 + n1 * 520) + (starting ? 180 : 0) : 25 + E.egt * 0.0;
     // Piston: the mixture sets the exhaust temperature (hottest a little rich of half travel), the fuel flow and, very lean, the speed
-    const mx = f === 'piston' ? clamp01(s.mix) : 1, peak = f === 'piston' && lit ? 95 * (1 - Math.abs(mx - 0.42) / 0.58) - 45 : 0;
+    const mx = f === 'piston' ? clamp01(i ? s.mix2 : s.mix) : 1, mag = i ? s.mag2 : s.mag, peak = f === 'piston' && lit ? 95 * (1 - Math.abs(mx - 0.42) / 0.58) - 45 : 0;
     E.egt = damp(E.egt, egtWant + peak, lit ? 0.9 : 0.08, dt);
     E.ff = lit ? (this.spec.power === 'piston' ? 12 + n1 * 38 : this.spec.power === 'turboprop' ? 90 + n1 * 520 : 300 + n1 * n1 * 3400 * Math.max(0.4, this.spec.thrust / 120000)) * (1 - clamp01((sim.altitude - 3000) / 30000) * 0.35) : 0;
     E.oilP = damp(E.oilP, on ? 0.55 + n1 * 0.35 : 0, 1.2, dt);
     E.oilT = damp(E.oilT, on ? 75 + n1 * 30 : 20, 0.02, dt);
     E.tq = prop && lit ? clamp01((n1 - 0.22) / 0.78) : 0;
     E.np = prop && on ? (f === 'atr' ? (this.get('cl' + k) >= 3 ? 1 : this.get('cl' + k) === 1 ? 0.1 : 0.82 + E.tq * 0.18) : 0.7 + E.tq * 0.3) * clamp01(n1 / 0.22) : 0;
-    const mags = f === 'piston' ? (s.mag === 3 ? 0 : s.mag === 1 || s.mag === 2 ? 75 : 0) : 0;
+    const mags = f === 'piston' ? (mag === 1 || mag === 2 ? 75 : 0) : 0;
     // Piston: the starter turns the engine at about 180 rpm until it fires; the reading never drops at that moment
     const rpmRun = on ? Math.max(0, 650 + clamp01((n1 - 0.22) / 0.78) * 2050 - mags - Math.max(0, 0.22 - mx) * 1800) * clamp01(n1 / 0.2) : 0;
     E.rpm = f === 'piston' ? (crank || (starting && E.rpm > rpmRun) ? Math.max(rpmRun, crank ? 180 : approach(E.rpm, rpmRun, dt * 400)) : rpmRun) : 0;
     if (f === 'piston') E.ff *= 0.5 + 0.5 * mx;
+    // Twin: the propeller lever sets the speed the governor holds; fully back, the blades feather and the engine drags
+    if (f === 'piston' && this.n > 1 && on) { const pl = clamp01(i ? s.prop2 : s.prop1); E.rpm = Math.min(E.rpm, pl < 0.06 ? 700 : 1900 + pl * 800); E.ff *= 0.86 + 0.14 * pl; if (pl < 0.06) E.np *= 0.1; }
     E.map = f === 'piston' ? (on ? 12 + clamp01((n1 - 0.22) / 0.78) * 16 : 29.9) - sim.altitude * 0.0011 : 0;
     E.fire = false;
   }
   /** Puts back the switches that keep an engine alive. */
   private restore(i: number) {
     const s = this.sw, k = this.side(i), f = this.family;
-    if (f === 'piston') { if (s.mag === 0) s.mag = 3; if (s.mix < 0.08) s.mix = 1; s.fuelShut = 0; if (this.tank[0] <= 0.05 && s.fuelSel === 0) s.fuelSel = 1; if (this.tank[1] <= 0.05 && s.fuelSel === 2) s.fuelSel = 1; }
+    if (f === 'piston') { const mag = i ? 'mag2' : 'mag', mix = i ? 'mix2' : 'mix'; if (s[mag] === 0) s[mag] = 3; if (s[mix] < 0.08) s[mix] = 1; s.fuelShut = 0; if (this.tank[0] <= 0.05 && s.fuelSel === 0) s.fuelSel = 1; if (this.tank[1] <= 0.05 && s.fuelSel === 2) s.fuelSel = 1; }
     if (f === 'atr') { if (!s['cl' + k]) s['cl' + k] = 2; s['pump' + k] = 1; s['fireH' + k] = 0; }
     if (f === 'airbus') s['master' + k] = 1;
     if (f === 'boeing') s['lever' + k] = 1;
@@ -431,7 +434,7 @@ export class AircraftSystems {
     const add = (id: string, text: string, level: Alert['level'], when: boolean) => { if (when) A.push({ id, text, level }); };
     const powered = this.dcV > 18;
     if (f === 'piston') {
-      add('oil', 'OIL PRESSURE', 3, powered && this.eng[0].oilP < 0.2);
+      add('oil', 'OIL PRESSURE', 3, powered && this.eng.some((e) => e.oilP < 0.2));
       add('volts', 'LOW VOLTS', 2, powered && this.dcV < 24.5);
       add('fuelL', 'LOW FUEL L', 2, powered && this.tank[0] < this.spec.tank * 0.08);
       add('fuelR', 'LOW FUEL R', 2, powered && this.tank[1] < this.spec.tank * 0.08);

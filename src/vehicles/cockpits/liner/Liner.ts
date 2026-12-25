@@ -3,7 +3,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { T } from '@/core/i18n';
 import { clamp, clamp01, lerp } from '@/core/math';
 import type { Telemetry } from '@/core/types';
-import { add, cross, mul, norm, type Kit, type V3 } from '@/engine/Geo';
+import { add, cross, mul, norm, type V3 } from '@/engine/Geo';
 import type { VehicleDef } from '../../catalog';
 import type { ModelBuilder } from '../../models/common';
 import type { Dims } from '../../models/shapes';
@@ -248,6 +248,17 @@ export abstract class Liner extends Deck {
     ];
     L.forEach(([id, fn], j) => { this.round(id, P, xs[j], y, d, fn, a); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.screw(xs[j] + sx * (d / 2 + 0.0065) * 0.96, y + sy * (d / 2 + 0.0065) * 0.96, 0.0022); });
   }
+  /** Nine keys to the most used functions of the game, in three rows. */
+  protected quickKeys(P: Panel, cx: number, cy: number, i: number, z = 1) {
+    const keys = ([['ATC', 'radio', 'Talk to air traffic control'], ['COMMS', 'comms', 'Radio panel'], ['MAP', 'map', 'Navigation map'], ['VIEW', 'camera', 'Next camera'], ['HUD', 'hud', 'Toggle HUD'], ['TIME +', 'warpUp', 'Time faster (cruise)'], ['TIME \u2212', 'warpDown', 'Time slower'], ['DESCENT', 'skip', 'Skip to the descent'], ['PAUSE', 'pause', 'Pause']] as const).map(([name, act, what], j) => {
+      const x = cx + ((j % 3) - 1) * 0.085 * z, y = cy + (1 - Math.floor(j / 3)) * 0.036 * z, w = 0.066 * z, h = 0.026 * z;
+      this.cap(P, x, y, w, h, 0.005, 'ckBezel');
+      P.rect(x, y, w, h, { fill: '#23272b', stroke: '#7d868d', lw: 0.0009, r: 0.003 });
+      P.text(x, y, name, (name.length > 6 ? 0.0056 : 0.0066) * z, { color: '#f6f7f4', weight: 700 });
+      return { x, y, w, h, label: T(what), press: () => { this.bus?.sound('click'); this.bus?.press(act); } };
+    });
+    this.keypad(P, cx, cy, 0.26 * z, 0.115 * z, 'quick' + (i + 1), T('Quick keys'), keys);
+  }
   /**
    * Outboard panel of a pilot: loudspeaker volumes, keys to the most used functions of the game, wipers, map light,
    * and an air outlet. Everything on it works.
@@ -262,14 +273,7 @@ export abstract class Liner extends Deck {
       this.knob(P, x, y, { id: `aud${n}.${key}`, label: T(what), size: 0.0095, get: () => st.get()[key], set: (q) => st.set({ [key]: q }), text: (q) => `${Math.round(q * 100)} %` });
     });
     rule(0.108, 'QUICK KEYS');
-    const keys = ([['ATC', 'radio', 'Talk to air traffic control'], ['COMMS', 'comms', 'Radio panel'], ['MAP', 'map', 'Navigation map'], ['VIEW', 'camera', 'Next camera'], ['HUD', 'hud', 'Toggle HUD'], ['TIME +', 'warpUp', 'Time faster (cruise)'], ['TIME \u2212', 'warpDown', 'Time slower'], ['DESCENT', 'skip', 'Skip to the descent'], ['PAUSE', 'pause', 'Pause']] as const).map(([name, act, what], j) => {
-      const x = -0.085 + (j % 3) * 0.085, y = 0.08 - Math.floor(j / 3) * 0.036, w = 0.066, h = 0.026;
-      this.cap(P, x, y, w, h, 0.005, 'ckBezel');
-      P.rect(x, y, w, h, { fill: '#23272b', stroke: '#7d868d', lw: 0.0009, r: 0.003 });
-      P.text(x, y, name, name.length > 6 ? 0.0056 : 0.0066, { color: '#f6f7f4', weight: 700 });
-      return { x, y, w, h, label: T(what), press: () => { this.bus?.sound('click'); this.bus?.press(act); } };
-    });
-    this.keypad(P, 0, 0.044, 0.26, 0.115, 'quick' + n, T('Quick keys'), keys);
+    this.quickKeys(P, 0, 0.044, i);
     rule(-0.03, 'WIPERS  \u00b7  LIGHT');
     this.rotary(P, -0.07, -0.075, { id: 'wiper' + n, label: T('Windshield wipers (off, slow, fast)'), angles: [-0.8, 0, 0.8], labels: ['OFF', 'SLOW', 'FAST'], labelSize: 0.003, size: 0.012, get: () => this.wipers, set: (q) => { this.wipers = q; }, text: (q) => ['OFF', 'SLOW', 'FAST'][q] ?? '' });
     txt(0.02, -0.052, 'FLOOD'); this.knob(P, 0.02, -0.075, { id: 'wl.flood' + n, label: T('Flood lights'), size: 0.0095, ...this.sw('dim.flood') });
@@ -444,18 +448,6 @@ export abstract class Liner extends Deck {
   protected sidesOf(P: Panel, depth: number, mat = 'ckDark') {
     const g = this.k.to(mat), c = [[-P.w / 2, -P.h / 2], [P.w / 2, -P.h / 2], [P.w / 2, P.h / 2], [-P.w / 2, P.h / 2]];
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; g.quad(P.at(c[i][0], c[i][1], 0.0005), P.at(c[j][0], c[j][1], 0.0005), P.at(c[j][0], c[j][1], depth), P.at(c[i][0], c[i][1], depth), P.dir(c[i][0] + c[j][0], c[i][1] + c[j][1], 0)); }
-  }
-  /**
-   * Lever pivoting in a slot of a panel (power, condition, flap levers): `a0`..`a1` its travel, radians from the
-   * panel's normal towards the panel's up direction (forwards on a pedestal); `grip(q, top)` builds the handle at the top of the shaft.
-   */
-  protected slotLever(P: Panel, x: number, y: number, o: { id: string; label: string; stops: number; get(): number; set(v: number): void; text(v: number): string; len: number; a0: number; a1: number; grip: (q: Kit, top: V3) => void; r?: number; rate?: number; depth?: number; step?: (d: number) => void }) {
-    const piv = P.at(x, y, o.depth ?? 0.03), ang = (v: number) => lerp(o.a0, o.a1, o.stops > 1 ? v / (o.stops - 1) : v);
-    const node = this.part('Lv' + o.id, piv, (q) => { q.to('ckMetal').beam([0, -0.01, 0], [0, o.len, 0], 0.007, 0.011); o.grip(q, [0, o.len, 0]); });
-    const dirAt = (v: number): V3 => { const a = ang(v); return norm(add(mul(P.n, Math.cos(a)), mul(P.v, Math.sin(a)))); };
-    return this.lever(node, { id: o.id, label: o.label, stops: o.stops, get: o.get, set: o.set, text: o.text, r: o.r ?? 0.035, rate: o.rate, step: o.step,
-      handle: (v) => add(piv, mul(dirAt(v), o.len)),
-      pose: (nd, v) => { const d = dirAt(v); nd.rotation.set(Math.atan2(d[2], d[1]), 0, 0); } });
   }
   /** Every frame: carried pick points and the electric trim; the family adds its own. */
   protected common(dt: number, t: Telemetry) {

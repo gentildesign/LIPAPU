@@ -16,6 +16,8 @@ import type { Ctl } from '../core/types';
 import { drawAlt, drawAsi, drawAtt, drawCompass, drawHobbs, drawMfd, drawPfd, Lx1000, lastRadio } from './lx1000';
 
 const PAL: Palette = { panel: '#2b2e32', dark: '#141617', frame: '#cfc5b2', trim: '#b5a68c', seat: '#4a4541', cloth: '#d9d1c1', floor: '#4e4c49', knob: '#121314', label: '#ececea', glow: [0.86, 0.9, 1] };
+/** Black panels and cream leather of the light twin. */
+const BLACK: Palette = { panel: '#26282b', dark: '#121314', frame: '#c9c2b4', trim: '#8d8577', seat: '#b9a68a', cloth: '#d8c9ae', floor: '#3c3a38', knob: '#111213', label: '#f0f0ec', glow: [0.86, 0.9, 1] };
 const KT = 1.943844, FT = 3.28084;
 const AP_KEYS = [['AP', 'FD'], ['HDG', 'ALT'], ['NAV', 'VNV'], ['APR', 'BC'], ['VS', 'FLC'], ['UP', 'DN']];
 
@@ -28,13 +30,18 @@ export class Moineau172 extends Deck {
   private trimPos = 0;
   private trimHeld = 0;
   private elt = 0;
+  /** Twin: levers on a quadrant, two ignition switches, two alternators, retractable gear. */
+  private readonly two: boolean;
+  private gearCmd = -1;
+  private gearT = 0;
   private visor = [0, 0];
   private readonly yokes: TransformNode[] = [];
   /** Controls carried by a moving part: their pick point follows it. */
   private carried: { c: Ctl; node: TransformNode; p: V3 }[] = [];
 
   constructor(b: ModelBuilder, D: Dims, home: TransformNode, readonly def: VehicleDef) {
-    super(b, D, home, PAL);
+    super(b, D, home, def.spec.engines > 1 ? BLACK : PAL);
+    this.two = def.spec.engines > 1;
     const E = pilotEye(D);
     this.views.push(
       { id: 'pilot', label: 'Pilot seat', eye: E, yaw: 0, pitch: 0.09, fov: 1 },
@@ -53,6 +60,7 @@ export class Moineau172 extends Deck {
     this.audio(P);
     this.lowerPanel(P);
     this.pedestal();
+    if (this.two) { this.quadrant(); this.gearLever(P, -0.138, -0.082); }
     this.yokesAndPedals(P);
     this.overhead();
     this.finish();
@@ -80,6 +88,7 @@ export class Moineau172 extends Deck {
     this.surface('ckSeatC', '#8f8473', 0.9);
     this.surface('ckGrip', '#0e0e0e', 0.7);
     this.surface('ckRedKnob', '#a3241b', 0.4);
+    this.surface('ckBlueKnob', '#1f4f9e', 0.4);
     this.surface('ckLogo', '#bfc4c8', 0.25, 0.8);
     this.lamp('ckDomeLens', '#fff2d8', () => this.light.dome * 3);
   }
@@ -330,13 +339,15 @@ export class Moineau172 extends Deck {
     this.toggle(P, -0.465, 0.135, { id: 'stbyBat', label: T('Standby battery (ARM / OFF / TEST)'), stops: 3, spring: 1, momentary: [0], ...this.sw('stbyBat'), text: (v) => ['TEST', 'OFF', 'ARM'][v] ?? '' });
     lab('ARM', -0.445, 0.146, 0.0018); lab('OFF', -0.445, 0.135, 0.0018); lab('TEST', -0.445, 0.124, 0.0018);
     this.annunciator(P, -0.42, 0.135, 0.008, 0.006, () => (this.stbyTest() ? '1' : '0'), (c, W, H, test) => paintAnn(c, W, H, ['TEST'], GREEN, this.stbyTest() || test));
-    lab('MASTER', -0.459, 0.072); lab('AVIONICS', -0.409, 0.072);
+    const two = this.two, ax = two ? 0.014 : 0;
+    lab('MASTER', two ? -0.45 : -0.459, 0.072); lab('AVIONICS', -0.409 + ax, 0.072);
+    if (two) { this.rocker(P, -0.432, 0.045, 0.016, 0.03, { id: 'alt2', label: T('Master switch ALT 2 (right alternator)'), color: 'ckRed', get: () => s()?.get('alt2') ?? 0, set: (v) => { s()?.set('alt2', v); if (v) s()?.set('bat', 1); }, text: (v) => (v ? 'ON' : 'OFF') }); lab('ALT 2', -0.432, 0.022, 0.0019); }
     this.rocker(P, -0.468, 0.045, 0.016, 0.03, { id: 'alt', label: T('Master switch ALT (alternator)'), color: 'ckRed', get: () => s()?.get('alt') ?? 0, set: (v) => { s()?.set('alt', v); if (v) s()?.set('bat', 1); }, text: (v) => (v ? 'ON' : 'OFF') });
-    this.rocker(P, -0.450, 0.045, 0.016, 0.03, { id: 'bat', label: T('Master switch BAT (battery)'), color: 'ckRed', get: () => s()?.get('bat') ?? 0, set: (v) => { s()?.set('bat', v); if (!v) s()?.set('alt', 0); }, text: (v) => (v ? 'ON' : 'OFF') });
-    lab('ALT', -0.468, 0.022, 0.0019); lab('BAT', -0.45, 0.022, 0.0019);
-    this.rocker(P, -0.418, 0.045, 0.016, 0.03, { id: 'avn1', label: T('Avionics bus 1 (MFD, COM 1)'), color: 'ckGrey', ...this.sw('avn1'), text: (v) => (v ? 'ON' : 'OFF') });
-    this.rocker(P, -0.400, 0.045, 0.016, 0.03, { id: 'avn2', label: T('Avionics bus 2 (autopilot)'), color: 'ckGrey', ...this.sw('avn2'), text: (v) => (v ? 'ON' : 'OFF') });
-    lab('BUS 1', -0.418, 0.022, 0.0017); lab('BUS 2', -0.4, 0.022, 0.0017);
+    this.rocker(P, -0.450, 0.045, 0.016, 0.03, { id: 'bat', label: T('Master switch BAT (battery)'), color: 'ckRed', get: () => s()?.get('bat') ?? 0, set: (v) => { s()?.set('bat', v); if (!v) { s()?.set('alt', 0); s()?.set('alt2', 0); } }, text: (v) => (v ? 'ON' : 'OFF') });
+    lab(two ? 'ALT 1' : 'ALT', -0.468, 0.022, 0.0019); lab('BAT', -0.45, 0.022, 0.0019);
+    this.rocker(P, -0.418 + ax, 0.045, 0.016, 0.03, { id: 'avn1', label: T('Avionics bus 1 (MFD, COM 1)'), color: 'ckGrey', ...this.sw('avn1'), text: (v) => (v ? 'ON' : 'OFF') });
+    this.rocker(P, -0.400 + ax, 0.045, 0.016, 0.03, { id: 'avn2', label: T('Avionics bus 2 (autopilot)'), color: 'ckGrey', ...this.sw('avn2'), text: (v) => (v ? 'ON' : 'OFF') });
+    lab('BUS 1', -0.418 + ax, 0.022, 0.0017); lab('BUS 2', -0.4 + ax, 0.022, 0.0017);
     // Dimmers
     P.text(-0.4475, -0.012, 'DIMMING', 0.0022, { box: true });
     const dims: [string, string, string, number, number][] = [['dim.panel', 'PANEL', 'Panel lighting', -0.47, -0.04], ['dim.stby', 'STBY IND', 'Standby instruments lighting', -0.425, -0.04], ['dim.glare', 'GLARE', 'Glareshield flood light', -0.47, -0.088], ['dim.avn', 'AVIONICS', 'Display brightness', -0.425, -0.088]];
@@ -347,11 +358,13 @@ export class Moineau172 extends Deck {
     P.line([[-0.343, -0.04], [-0.343, -0.037], [-0.217, -0.037], [-0.217, -0.04]], '#ececea', 0.0005); lab('LIGHTS', -0.28, -0.032, 0.0019);
     // Ignition key
     this.magKey(P, -0.468, -0.148);
+    if (two) { this.magKey(P, -0.41, -0.148, 2); lab('L ENGINE', -0.468, -0.178, 0.0018); lab('R ENGINE', -0.41, -0.178, 0.0018); }
+    const bx = two ? 0.058 : 0;
     // Circuit breakers
     const cbs: [string, string][] = [['altfld', 'ALT FLD'], ['pfd', 'PFD'], ['stby', 'STBY IND'], ['flaps', 'FLAP'], ['pitot', 'PITOT HT'], ['fuelPump', 'FUEL PUMP'], ['lt.beacon', 'BCN LT'], ['lt.land', 'LAND LT'], ['lt.taxi', 'TAXI LT'], ['lt.nav', 'NAV LT'], ['lt.strobe', 'STROBE'], ['mfd', 'MFD'], ['ap', 'AUTO PILOT'], ['com1', 'COM 1'], ['xpdr', 'XPDR']];
-    cbs.forEach(([k, name], i) => { const x = -0.43 + i * 0.0195, y = -0.158; this.breaker(P, x, y, { id: 'cb.' + k, label: `${T('Circuit breaker')} ${name}`, ...this.sw('cb.' + k) }); lab(name, x, y + 0.0105, name.length > 7 ? 0.00145 : 0.0016); });
-    P.line([[-0.437, -0.136], [-0.437, -0.133], [-0.211, -0.133], [-0.211, -0.136]], '#ececea', 0.0005); lab('ESSENTIAL BUS', -0.324, -0.128, 0.0018);
-    P.line([[-0.2, -0.136], [-0.2, -0.133], [-0.157, -0.133], [-0.157, -0.136]], '#ececea', 0.0005); lab('AVIONICS', -0.178, -0.128, 0.0018);
+    cbs.forEach(([k, name], i) => { const x = -0.43 + bx + i * 0.0195, y = -0.158; this.breaker(P, x, y, { id: 'cb.' + k, label: `${T('Circuit breaker')} ${name}`, ...this.sw('cb.' + k) }); lab(name, x, y + 0.0105, name.length > 7 ? 0.00145 : 0.0016); });
+    P.line([[-0.437 + bx, -0.136], [-0.437 + bx, -0.133], [-0.211 + bx, -0.133], [-0.211 + bx, -0.136]], '#ececea', 0.0005); lab('ESSENTIAL BUS', -0.324 + bx, -0.128, 0.0018);
+    P.line([[-0.2 + bx, -0.136], [-0.2 + bx, -0.133], [-0.157 + bx, -0.133], [-0.157 + bx, -0.136]], '#ececea', 0.0005); lab('AVIONICS', -0.178 + bx, -0.128, 0.0018);
     // Standby instruments
     const st = (id: string, x: number, draw: (c: CanvasRenderingContext2D, t: Telemetry) => void) => {
       this.ring(P, x, -0.078, 0.036);
@@ -363,12 +376,15 @@ export class Moineau172 extends Deck {
     st('alt', 0.13, (c, t) => drawAlt(c, 256, t.altitude * FT + (this.g.stbyBaro - 1013.25) * 27.3 + (this.g.altStatic ? 40 : 0), this.g.stbyBaro));
     this.encoder(P, 0.13 - 0.03, -0.078 - 0.03, { id: 'stbyBaro', label: T('Standby altimeter setting'), size: 0.0055, depth: 0.009, step: (d) => { this.g.stbyBaro = clamp(this.g.stbyBaro + d, 940, 1060); }, text: () => `${Math.round(this.g.stbyBaro)} hPa` });
     // Alternate static, throttle, mixture, flaps
-    this.push(P, -0.11, -0.16, 'altStatic', T('Alternate static air'), 'ckRedKnob', 0.007, 0.03, { get: () => (this.g.altStatic ? 1 : 0), set: (v) => { this.g.altStatic = v > 0; } }, 2, (v) => (v ? T('pulled (alternate)') : T('in (normal)')));
-    lab('ALT STATIC AIR', -0.11, -0.142, 0.0016); lab('PULL ON', -0.11, -0.176, 0.0016);
+    const sx = two ? -0.02 : -0.11;
+    this.push(P, sx, -0.16, 'altStatic', T('Alternate static air'), 'ckRedKnob', 0.007, 0.03, { get: () => (this.g.altStatic ? 1 : 0), set: (v) => { this.g.altStatic = v > 0; } }, 2, (v) => (v ? T('pulled (alternate)') : T('in (normal)')));
+    lab('ALT STATIC AIR', sx, -0.142, 0.0016); lab('PULL ON', sx, -0.176, 0.0016);
+    if (!two) {
     this.push(P, -0.035, -0.163, 'throttle', T('Throttle'), 'ckKnob', 0.016, 0.075, { get: () => this.tel?.throttle ?? 0, set: (v) => this.bus?.throttle(v) }, 0, (v) => `${Math.round(v * 100)} %`, true);
     lab('THROTTLE', -0.035, -0.136, 0.0019);
     this.push(P, 0.045, -0.166, 'mixture', T('Mixture'), 'ckRedKnob', 0.013, 0.075, this.sw('mix'), 0, (v) => (v < 0.08 ? T('idle cut-off') : v > 0.9 ? T('rich') : `${Math.round(v * 100)} %`), false, true);
     lab('MIXTURE', 0.045, -0.142, 0.0019); lab('RICH', 0.07, -0.152, 0.0015); lab('LEAN', 0.07, -0.178, 0.0015);
+    }
     this.flapLever(P, 0.205, -0.12);
     // Cabin heat and air (decoration), hour meter, emergency locator, placards
     for (const [x, n] of [[0.27, 'CABIN HT'], [0.315, 'CABIN AIR']] as [number, string][]) { this.k.to('ckMetal').drum(P.at(x, -0.165, 0), P.at(x, -0.165, -0.02), [[0, 0.003], [1, 0.003]], 8); this.k.to('ckKnob').drum(P.at(x, -0.165, -0.02), P.at(x, -0.165, -0.032), [[0, 0.009], [0.8, 0.009], [1, 0.007], [1, 0]], 14); lab(n, x, -0.148, 0.0016); }
@@ -413,17 +429,56 @@ export class Moineau172 extends Deck {
     this.lever(node, { id, label, kind: 'pull', stops, get: io.get, set: io.set, text, handle: (v) => add(at, mul(n, 0.02 + out(v))), pose: (nd, v) => { const p = add(at, mul(n, out(v))); nd.position.set(p[0], p[1], p[2]); }, r: r * 1.8, rate: 12 });
   }
   /** Ignition key: OFF, right magneto, left magneto, both, start (held while the mouse button is down). */
-  private magKey(P: Panel, x: number, y: number) {
+  private magKey(P: Panel, x: number, y: number, n = 1) {
     const angles = [-1.15, -0.6, -0.1, 0.42, 1.0], names = ['OFF', 'R', 'L', 'BOTH', 'START'];
     this.k.to('ckChrome').drum(P.at(x, y, 0), P.at(x, y, -0.005), [[0, 0.013], [0.5, 0.0125], [1, 0.011], [1, 0.006]], 24);
     P.dial(x, y, 0.017, names, angles, 0.0019);
-    const B = this.bank('magKey', (k: Kit) => {
+    const key = n > 1 ? 'mag2' : 'mag', B = this.bank('magKey' + n, (k: Kit) => {
       k.to('ckMetal').box(0, -0.0015, -0.012, 0.005, 0.003, 0.016);
       k.to('ckBlack').box(0, -0.002, -0.026, 0.024, 0.004, 0.014);
       k.to('ckBlack').drum([0, 0, -0.02], [0, 0, -0.033], [[0, 0.012], [1, 0.012]], 16);
     });
-    this.add({ id: 'mag', label: T('Ignition (magnetos and starter)'), kind: 'key', p: P.at(x, y, -0.02), r: 0.016, stops: 5, spring: 3, momentary: [4], ...this.sw('mag'), text: (v) => names[v] ?? '' },
+    this.add({ id: key, label: this.two ? T('Ignition of engine {0} (magnetos and starter)', n) : T('Ignition (magnetos and starter)'), kind: 'key', p: P.at(x, y, -0.02), r: 0.016, stops: 5, spring: 3, momentary: [4], ...this.sw(key), text: (v) => names[v] ?? '' },
       { bank: B, rest: P.matAt(x, y, -0.005), pose: (v) => { const i = clamp(v, 0, 4), f = i - Math.floor(i), a = lerp(angles[Math.floor(i)], angles[Math.min(4, Math.floor(i) + 1)], f); return [0, -a + Math.PI / 2, 0]; }, rate: 16 });
+  }
+  /** Power quadrant of the twin: throttles, propellers and mixtures, one pair each. */
+  private quadrant() {
+    const Q = this.panel('quadrant', [0, -0.022, 0.44], [1, 0, 0], norm([0, 0.22, 1]), 0.27, 0.18, this.pal.panel, 2600), c = (x: number, y: number, d: number) => Q.at(x, y, d), h = 0.09, w = 0.135, k = this.k.to('ckPanel');
+    for (const o of [-1, 1]) k.quad(c(o * w, -h, 0), c(o * w, h, 0), c(o * w, h, 0.05), c(o * w, -h, 0.05), [o, 0, 0]);
+    k.quad(c(-w, -h, 0), c(w, -h, 0), c(w, -h, 0.05), c(-w, -h, 0.05), [0, 0, -1]);
+    this.k.to('ckDark').quad(c(-w, -h, 0.05), c(w, -h, 0.05), c(w, h, 0.05), c(-w, h, 0.05), [0, -1, 0]);
+    const txt = (x: number, y: number, s: string, z = 0.0032) => Q.text(x, y, s, z, { color: '#f0f0ec', weight: 700 });
+    const group = (x: number, name: string, up: string, down: string, mat: string, ids: [string, string], label: string, io: (i: number) => { get(): number; set(v: number): void }, text: (v: number) => string, ribs: boolean) => {
+      txt(x, 0.078, name); txt(x, 0.066, up, 0.0022); txt(x, -0.066, down, 0.0022);
+      for (const i of [0, 1]) {
+        const lx = x + (i ? 0.017 : -0.017);
+        Q.rect(lx, 0, 0.007, 0.112, { fill: '#050505' });
+        this.slotLever(Q, lx, 0, { id: ids[i], label: `${T(label)} ${i + 1}`, stops: 0, ...io(i), text, len: 0.095, a0: -0.5, a1: 0.5, depth: 0.012, r: 0.022, rate: 12, grip: (q, t) => {
+          q.to(mat).drum([t[0] - 0.0135, t[1], t[2]], [t[0] + 0.0135, t[1], t[2]], [[0, 0.008], [0.15, 0.012], [0.85, 0.012], [1, 0.008], [1, 0]], ribs ? 8 : 18);
+          q.to('ckWhite').box(t[0], t[1] + 0.0122, t[2], 0.007, 0.0006, 0.007);
+        } });
+      }
+    };
+    const pc = (v: number) => `${Math.round(v * 100)} %`;
+    group(-0.084, 'THROTTLE', 'OPEN', 'IDLE', 'ckKnob', ['throttle', 'throttle2'], 'Throttle (both move together)', () => ({ get: () => this.tel?.throttle ?? 0, set: (v) => this.bus?.throttle(v) }), pc, false);
+    group(0, 'PROP', 'HIGH RPM', 'FEATHER', 'ckBlueKnob', ['prop1', 'prop2'], 'Propeller', (i) => this.sw(i ? 'prop2' : 'prop1'), (v) => (v < 0.06 ? T('feathered') : `${Math.round(1900 + v * 800)} RPM`), true);
+    group(0.084, 'MIXTURE', 'RICH', 'CUT-OFF', 'ckRedKnob', ['mixture', 'mixture2'], 'Mixture', (i) => this.sw(i ? 'mix2' : 'mix'), (v) => (v < 0.08 ? T('idle cut-off') : v > 0.9 ? T('rich') : pc(v)), true);
+  }
+  /** Landing gear switch with its wheel-shaped knob, three green lights and the transit light. */
+  private gearLever(P: Panel, x: number, y: number) {
+    P.rect(x, y, 0.007, 0.07, { fill: '#08090a' });
+    P.text(x, y + 0.046, 'LDG GEAR', 0.0023, { color: '#f0f0ec', weight: 700 });
+    P.text(x + 0.015, y + 0.026, 'UP', 0.002, { color: '#f0f0ec' }); P.text(x + 0.017, y - 0.026, 'DN', 0.002, { color: '#f0f0ec' });
+    const pos = (v: number): V3 => P.at(x, y + 0.026 - v * 0.052, 0), g = () => this.tel?.gear ?? 1;
+    const node = this.part('Gear', pos(1), (q) => {
+      q.to('ckMetal').beam([0, 0, 0], mul(P.n, 0.03), 0.005, 0.005);
+      const c = mul(P.n, 0.034);
+      q.to('ckWhite').drum(add(c, mul(P.u, -0.009)), add(c, mul(P.u, 0.009)), [[0, 0.008], [0.15, 0.012], [0.85, 0.012], [1, 0.008], [1, 0]], 16);
+    });
+    this.lever(node, { id: 'gear', label: T('Landing gear lever'), stops: 2, get: () => (this.gearCmd < 0 ? Math.round(g()) : this.gearCmd), set: (v) => { if (v === 0 && this.tel?.onGround) { this.bus?.gear(false); return; } this.gearCmd = v; this.gearT = 0; this.bus?.gear(v === 1); }, text: (v) => (v ? T('down') : T('up')), handle: (v) => add(pos(v), mul(P.n, 0.035)), pose: (nd, v) => { const p = pos(v); nd.position.set(p[0], p[1], p[2]); }, r: 0.022, rate: 8 });
+    const lamp = (n: string, lx: number, ly: number, col: string, on: () => boolean) => this.annunciator(P, lx, ly, 0.014, 0.0085, () => (on() && (this.sys?.dcV ?? 0) > 18 ? '1' : '0'), (c, W, H, test) => paintAnn(c, W, H, [n], col, (on() && (this.sys?.dcV ?? 0) > 18) || test));
+    ['NOSE', 'L', 'R'].forEach((n, i) => lamp(n, x - 0.024, y + 0.022 - i * 0.013, GREEN, () => g() > 0.98));
+    lamp('UNLK', x - 0.024, y - 0.022, RED, () => { const q = g(); return q > 0.02 && q < 0.98; });
   }
   /** Flap selector in its slot, with the indicator of the real flap position beside it. */
   private flapLever(P: Panel, x: number, y: number) {
@@ -468,8 +523,10 @@ export class Moineau172 extends Deck {
     this.push(Pp, 0.035, -0.17, 'fuelShut', T('Fuel shutoff valve'), 'ckRedKnob', 0.011, 0.05, this.sw('fuelShut'), 2, (v) => (v ? T('OFF (pulled)') : T('ON')), false, false, true);
     Pp.text(0.035, -0.148, 'FUEL SHUTOFF', 0.0017, { color: '#ececea' }); Pp.text(0.035, -0.19, 'PUSH ON', 0.0016, { color: '#ececea' });
     // Microphone on its hook (decoration)
+    if (!this.two) {
     this.k.to('ckBlack').box(0.05, -0.02, Pp.at(0.05, 0.02)[2] - 0.03, 0.04, 0.07, 0.025);
     this.k.to('ckBlack').tube([[0.05, -0.02, Pp.at(0.05, 0.02)[2] - 0.03], [0.07, -0.18, 0.4], [0.04, -0.3, 0.38], [0.06, -0.42, 0.42]], 0.003, 6, false);
+    }
     // Fuel selector on the floor, between the seats
     const Pf = this.panel('fuelSel', [0, -0.442, 0.3], [1, 0, 0], norm([0, 0.3, 1]), 0.17, 0.15, '#1d1f21', 1500);
     this.k.to('ckDark').box(0, -0.47, 0.3, 0.18, 0.03, 0.16);
@@ -561,6 +618,7 @@ export class Moineau172 extends Deck {
     this.light.dome = dc && s!.get('lt.cabin') ? 1 : 0;
     this.light.ann = dc ? 0.7 + 0.5 * atmo.night * 0 + 0.3 : 0.15;
     if (this.flapCmd < 0) this.flapCmd = Math.round(t.flaps);
+    if (this.gearCmd >= 0 && (Math.abs(t.gear - this.gearCmd) < 0.01 || (this.gearT += dt) > 20)) this.gearCmd = -1;
     // Electric trim held on the yoke
     if (this.trimHeld && dc) this.trimBy(-this.trimHeld * dt * 0.12);
     // Pick points of the controls carried by the yokes

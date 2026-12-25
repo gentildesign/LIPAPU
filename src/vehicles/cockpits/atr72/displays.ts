@@ -33,7 +33,7 @@ function dial(c: C2, x: number, y: number, R: number, v: number, lo: number, hi:
 export function drawEwd(c: C2, W: number, H: number, t: Telemetry, sys: AircraftSystems | null, mode: number) {
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
   if (!sys) return;
-  const E = sys.eng, run = t.engines.map((e) => e.running);
+  const E = sys.eng, run = t.engines.map((e) => e.running), n = Math.min(2, run.length), X = (i: number) => (n === 1 ? W * 0.5 : W * (0.27 + i * 0.46)), ux = n === 1 ? W * 0.2 : W / 2;
   // Power management and the automatic propeller feathering system
   tx(c, PWR_MGT[mode] ?? 'TO', W / 2, 30, 30, EC.CYN, 'center', 700);
   tx(c, 'ATPCS', 24, 30, 20, EC.WHT, 'left', 600);
@@ -42,18 +42,18 @@ export function drawEwd(c: C2, W: number, H: number, t: Telemetry, sys: Aircraft
   tx(c, `SAT ${Math.round(t.oat)}`, W - 20, 44, 18, EC.WHT, 'right', 600);
   // Torque
   const lim = TQ_LIMIT[mode] ?? 100;
-  for (let i = 0; i < 2; i++) {
-    const e = E[i], x = W * (0.27 + i * 0.46), tq = (e?.tq ?? 0) * 100 * (run[i] || t.engines[i]?.starting ? 1 : 0);
+  for (let i = 0; i < n; i++) {
+    const e = E[i], x = X(i), tq = (e?.tq ?? 0) * 100 * (run[i] || t.engines[i]?.starting ? 1 : 0);
     dial(c, x, 205, 128, tq, 0, 120, 106, { bug: lim, amber: 100, ticks: [0, 20, 40, 60, 80, 100, 120], labels: [0, 40, 80, 120], digits: tq.toFixed(1) });
     tx(c, 'NP', x - 60, 380, 20, EC.WHT, 'left', 600);
     const np = (e?.np ?? 0) * 100;
     tx(c, np.toFixed(1), x + 70, 380, 28, np > 101 ? EC.RED : EC.GRN, 'right', 700);
   }
-  tx(c, 'TQ', W / 2, 190, 22, EC.CYN, 'center', 700); tx(c, '%', W / 2, 216, 20, EC.CYN);
-  tx(c, '%', W / 2, 380, 20, EC.CYN);
+  tx(c, 'TQ', ux, 190, 22, EC.CYN, 'center', 700); tx(c, '%', ux, 216, 20, EC.CYN);
+  tx(c, '%', ux, 380, 20, EC.CYN);
   // Gas generator and turbine temperature
-  for (let i = 0; i < 2; i++) {
-    const e = E[i], x = W * (0.27 + i * 0.46), itt = e?.egt ?? 0, nh = (e?.n2 ?? 0) * 100;
+  for (let i = 0; i < n; i++) {
+    const e = E[i], x = X(i), itt = e?.egt ?? 0, nh = (e?.n2 ?? 0) * 100;
     dial(c, x, 500, 84, itt, 0, 1000, 800, { amber: 765, ticks: [0, 200, 400, 600, 800, 1000], labels: [200, 600, 1000], digits: String(Math.round(itt)), col: EC.GRN });
     tx(c, 'NH', x - 60, 618, 20, EC.WHT, 'left', 600);
     tx(c, nh.toFixed(1), x + 70, 618, 26, nh > 103 ? EC.RED : EC.GRN, 'right', 700);
@@ -62,8 +62,8 @@ export function drawEwd(c: C2, W: number, H: number, t: Telemetry, sys: Aircraft
     if (e?.crank && !run[i]) tx(c, 'START', x, 440, 20, EC.WHT, 'center', 700);
     if (sys.get('cl' + (i + 1)) === 1) tx(c, 'FEATHER', x, 418, 20, EC.WHT, 'center', 700);
   }
-  tx(c, 'ITT', W / 2, 490, 22, EC.CYN, 'center', 700); tx(c, '\u00b0C', W / 2, 514, 20, EC.CYN);
-  tx(c, '%', W / 2, 618, 20, EC.CYN); tx(c, 'KG/H', W / 2, 652, 18, EC.CYN);
+  tx(c, 'ITT', ux, 490, 22, EC.CYN, 'center', 700); tx(c, '\u00b0C', ux, 514, 20, EC.CYN);
+  tx(c, '%', ux, 618, 20, EC.CYN); tx(c, 'KG/H', ux, 652, 18, EC.CYN);
   // Separation, then the alert messages, memos, flaps
   c.strokeStyle = '#8b9196'; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 680); c.lineTo(W - 16, 680); c.stroke();
   const A = sys.alerts, warn = A.filter((a) => a.level >= 1), memo = A.filter((a) => a.level === 0);
@@ -71,7 +71,7 @@ export function drawEwd(c: C2, W: number, H: number, t: Telemetry, sys: Aircraft
   const memos = [...memo.map((a) => a.text), ...(sys.get('seatbelt') ? ['SEAT BELTS'] : []), ...(sys.get('nosmoke') ? ['NO SMOKING'] : [])];
   memos.slice(0, 7).forEach((s, i) => tx(c, s, W * 0.56, 708 + i * 30, 21, EC.GRN, 'left', 700));
   // Flaps: real position against the 0, 15 and 30 marks
-  const fx = W - 54, fy = 720, fh = 160, n = Math.max(1, t.flapSteps), f = clamp01(t.flaps / n);
+  const fx = W - 54, fy = 720, fh = 160, steps = Math.max(1, t.flapSteps), f = clamp01(t.flaps / steps);
   tx(c, 'FLAPS', fx, 700, 18, EC.WHT, 'center', 600);
   c.strokeStyle = '#fff'; c.lineWidth = 2; c.strokeRect(fx - 8, fy, 16, fh);
   ['0', '15', '30'].forEach((s, i) => tx(c, s, fx - 16, fy + (i / 2) * fh, 16, EC.WHT, 'right', 600));
@@ -136,12 +136,12 @@ export function drawSysPage(c: C2, W: number, H: number, page: string, t: Teleme
   if (!sys) return;
   tx(c, page, W / 2, 30, 28, EC.WHT, 'center', 700);
   c.strokeStyle = EC.WHT; c.lineWidth = 2; c.beginPath(); c.moveTo(W / 2 - 50, 50); c.lineTo(W / 2 + 50, 50); c.stroke();
-  const run = t.engines.map((e) => e.running), line = (pts: [number, number][], on: boolean, w = 5) => { c.strokeStyle = on ? EC.GRN : EC.AMB; c.lineWidth = w; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+  const run = t.engines.map((e) => e.running), one = run.length === 1, r2 = one ? run[0] : run[1], line = (pts: [number, number][], on: boolean, w = 5) => { c.strokeStyle = on ? EC.GRN : EC.AMB; c.lineWidth = w; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
   const box = (x: number, y: number, w: number, h: number, s: string, on: boolean, sub?: string) => { c.strokeStyle = on ? EC.GRN : EC.AMB; c.lineWidth = 3; c.strokeRect(x - w / 2, y - h / 2, w, h); tx(c, s, x, y - (sub ? 9 : 0), 20, on ? EC.GRN : EC.AMB, 'center', 700); if (sub) tx(c, sub, x, y + 13, 17, EC.GRN, 'center', 600); };
   switch (page) {
     case 'ENG': {
-      for (let i = 0; i < 2; i++) {
-        const e = sys.eng[i], x = W * (0.3 + i * 0.4);
+      for (let i = 0; i < (one ? 1 : 2); i++) {
+        const e = sys.eng[i], x = one ? W / 2 : W * (0.3 + i * 0.4);
         tx(c, `ENG ${i + 1}`, x, 100, 24, EC.WHT, 'center', 700);
         const rows: [string, string, boolean][] = [['OIL PRESS', `${Math.round((e?.oilP ?? 0) * 75)} PSI`, (e?.oilP ?? 0) > 0.4 || !run[i]], ['OIL TEMP', `${Math.round(e?.oilT ?? 0)} \u00b0C`, true], ['NL', `${((e?.n1 ?? 0) * 100).toFixed(1)} %`, true], ['NH', `${((e?.n2 ?? 0) * 100).toFixed(1)} %`, true], ['VIB', `${run[i] ? (0.3 + (e?.tq ?? 0) * 0.4).toFixed(1) : '0.0'}`, true], ['FU', `${Math.round(((t.fuelMax - t.fuel) / 2) / 10) * 10} KG`, true]];
         rows.forEach(([a, b, ok], j) => { tx(c, a, x - 120, 160 + j * 62, 19, EC.WHT, 'left', 600); tx(c, b, x + 120, 160 + j * 62, 24, ok ? EC.GRN : EC.AMB, 'right', 700); });
@@ -165,7 +165,7 @@ export function drawSysPage(c: C2, W: number, H: number, page: string, t: Teleme
       break;
     }
     case 'ELEC': {
-      const ext = sys.ext, g1 = sys.get('dcgen1') > 0 && run[0], g2 = sys.get('dcgen2') > 0 && run[1], bat = sys.get('bat') > 0;
+      const ext = sys.ext, g1 = sys.get('dcgen1') > 0 && run[0], g2 = sys.get('dcgen2') > 0 && r2, bat = sys.get('bat') > 0;
       box(W * 0.2, 150, 120, 60, 'DC GEN 1', g1, g1 ? '28V 150A' : '');
       box(W * 0.8, 150, 120, 60, 'DC GEN 2', g2, g2 ? '28V 150A' : '');
       box(W * 0.5, 150, 110, 60, 'EXT PWR', ext, ext ? '28V' : '');
@@ -176,7 +176,7 @@ export function drawSysPage(c: C2, W: number, H: number, page: string, t: Teleme
       line([[W * 0.2, 180], [W * 0.2, 305]], g1); line([[W * 0.8, 180], [W * 0.8, 305]], g2); line([[W * 0.5, 180], [W * 0.5, 230], [W * 0.2, 230]], ext); line([[W * 0.5, 230], [W * 0.8, 230]], ext);
       line([[W * 0.2, 355], [W * 0.2, 450], [W * 0.43, 450]], sys.dcV > 18, 4); line([[W * 0.5, 475], [W * 0.5, 570]], bat, 4);
       box(W * 0.2, 760, 130, 56, 'ACW GEN 1', sys.get('acwgen1') > 0 && run[0], run[0] ? '115V' : '');
-      box(W * 0.8, 760, 130, 56, 'ACW GEN 2', sys.get('acwgen2') > 0 && run[1], run[1] ? '115V' : '');
+      box(W * 0.8, 760, 130, 56, 'ACW GEN 2', sys.get('acwgen2') > 0 && r2, r2 ? '115V' : '');
       break;
     }
     case 'FUEL': {
@@ -186,7 +186,8 @@ export function drawSysPage(c: C2, W: number, H: number, page: string, t: Teleme
         tx(c, `${Math.round(q / 10) * 10}`, x, 170, 36, q > 150 ? EC.GRN : EC.AMB, 'center', 700); tx(c, 'KG', x, 214, 19, EC.CYN);
         box(x, 330, 110, 50, 'PUMP', pump);
         line([[x, 355], [x, 480]], pump || sys.get('xfeed') > 0);
-        box(x, 520, 130, 60, `ENG ${i + 1}`, run[i], `${Math.round((sys.eng[i]?.ff ?? 0) / 10) * 10} KG/H`);
+        if (one) line([[x, 480], [W / 2, 480], [W / 2, 500]], pump);
+        if (one ? !i : true) box(one ? W / 2 : x, 520, 130, 60, one ? 'ENGINE' : `ENG ${i + 1}`, run[i], `${Math.round((sys.eng[i]?.ff ?? 0) / 10) * 10} KG/H`);
       }
       tx(c, 'X FEED', W / 2, 400, 19, EC.WHT); line([[W * 0.25, 430], [W * 0.75, 430]], sys.get('xfeed') > 0, 4);
       tx(c, `FOB ${Math.round(t.fuel / 10) * 10} KG`, W / 2, 680, 26, EC.GRN, 'center', 700);

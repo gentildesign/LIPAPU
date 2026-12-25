@@ -211,7 +211,7 @@ export class AircraftSession extends Session {
     earth.onWorld = (w) => { this.wreck.reset(); this.ph.setWorld(w); this.decks(w); S.level = w.frame.level; this.dep = null; this.arrive(w); this.beamSet(); this.dress(w, null); };
     input.setContext('aircraft');
     input.grab = this.cockpit ? { down: (x, y, b) => this.rig.mode === 'cockpit' && this.cockpit!.down(x, y, b), move: (dx, dy, x, y) => this.cockpit!.move(dx, dy, x, y), up: (x, y, c) => this.cockpit!.up(x, y, c), wheel: (x, y, d) => this.rig.mode === 'cockpit' && this.cockpit!.wheel(x, y, d) } : null;
-    input.onCanvasClick = (px, py) => { if (this.rig.mode === 'cockpit') { const a = this.model.pick(px, py); if (!a) return; audio.play('switch'); if (a.act) input.press(a.act); else if (a.knob) this.knob(...a.knob); } };
+    input.onCanvasClick = null;
     audio.setVehicle(this.def);
     Object.assign(live, { route: this.route, from: this.from?.city ?? '', to: this.to?.city ?? '', cruise: this.cruise });
     this.steps = this.objectives();
@@ -732,7 +732,7 @@ export class AircraftSession extends Session {
     this.model.setView(this.rig.mode);
     // Name of the cockpit control under the mouse
     this.hoverT -= dt;
-    if (this.hoverT <= 0) { this.hoverT = 0.08; live.hover = this.rig.mode === 'cockpit' && I.pointer.on && !I.isDragging ? (this.model.pick(I.pointer.x, I.pointer.y)?.label ?? '') : ''; }
+    if (this.hoverT <= 0) { this.hoverT = 0.08; live.hover = this.rig.mode === 'cockpit' && I.pointer.on && !I.isDragging ? (this.model.pick(I.pointer.x, I.pointer.y) ?? '') : ''; }
     for (const a of this.aprons) a.update(dt);
     { const c = this.stage.camera.position; this.life?.update(Math.min(dt, 0.05), c.x, c.y, c.z, S.vel.x, S.vel.z); }
     this.guidance();

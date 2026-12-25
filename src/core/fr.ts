@@ -705,4 +705,11 @@ export const FR: Record<string, string> = {
   'Flyover': 'Saut-de-mouton', 'Roundabout': 'Rond-point', 'Stop': 'Arrêt', 'Quarter': 'Quartier', 'Marketplace': 'Marché', 'Bridge': 'Pont',
   'Engine volume': 'Volume des moteurs', 'Ambience volume': 'Volume de l’ambiance', 'Chimes and buttons volume': 'Volume des carillons et des boutons', 'Music volume': 'Volume de la musique',
   'Quick keys': 'Touches rapides', 'Windshield wipers (off, slow, fast)': 'Essuie-glaces (arrêt, lent, rapide)', 'Folding table (in or out)': 'Tablette (rentrée ou sortie)',
+  'Thrust lever {0} (the four levers move together)': 'Manette de poussée {0} (les quatre manettes bougent ensemble)',
+  'Power lever': 'Manette de puissance',
+  'Master switch ALT 2 (right alternator)': 'Interrupteur ALT 2 (alternateur droit)',
+  'Ignition of engine {0} (magnetos and starter)': 'Contact du moteur {0} (magnétos et démarreur)',
+  'Throttle (both move together)': 'Manette des gaz (les deux bougent ensemble)',
+  'Propeller': 'Hélice',
+  'feathered': 'en drapeau',
 };

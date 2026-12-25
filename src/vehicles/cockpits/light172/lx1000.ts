@@ -52,6 +52,10 @@ const GROUP_NAMES = ['MAP', 'WPT', 'AUX', 'NRST'];
 
 /** One item of the check-list: text, expected action, and how to check it on the aircraft when it can be checked. */
 interface Item { t: string; a: string; ok?: (s: AircraftSystems, t: Telemetry) => boolean }
+/** Lowest and highest position of a control that a twin has once per engine. */
+const low = (s: AircraftSystems, k: string) => (s.n > 1 ? Math.min(s.get(k), s.get(k + '2')) : s.get(k));
+const high = (s: AircraftSystems, k: string) => (s.n > 1 ? Math.max(s.get(k), s.get(k + '2')) : s.get(k));
+const turning = (t: Telemetry) => t.engines.every((e) => e.running);
 export const CHECKLISTS: { name: string; items: Item[] }[] = [
   { name: 'BEFORE STARTING ENGINE', items: [
     { t: 'Parking brake', a: 'SET', ok: (_s, t) => t.parkingBrake },
@@ -63,13 +67,13 @@ export const CHECKLISTS: { name: string; items: Item[] }[] = [
   ] },
   { name: 'STARTING ENGINE', items: [
     { t: 'Throttle', a: 'OPEN 1/4 INCH', ok: (_s, t) => t.throttle > 0.05 && t.throttle < 0.3 },
-    { t: 'Mixture', a: 'IDLE CUTOFF', ok: (s, t) => s.get('mix') < 0.08 || t.engines[0]?.running },
+    { t: 'Mixture', a: 'IDLE CUTOFF', ok: (s, t) => high(s, 'mix') < 0.08 || turning(t) },
     { t: 'Master switch (ALT and BAT)', a: 'ON', ok: (s) => s.get('alt') > 0 && s.get('bat') > 0 },
     { t: 'Beacon light', a: 'ON', ok: (s) => s.get('lt.beacon') > 0 },
-    { t: 'Fuel pump', a: 'ON (prime), then OFF', ok: (_s, t) => !!t.engines[0]?.running },
-    { t: 'Magnetos', a: 'START (release when the engine starts)', ok: (_s, t) => !!t.engines[0]?.running },
-    { t: 'Mixture', a: 'ADVANCE SMOOTHLY TO RICH', ok: (s) => s.get('mix') > 0.85 },
-    { t: 'Oil pressure', a: 'CHECK', ok: (s) => s.eng[0].oilP > 0.3 },
+    { t: 'Fuel pump', a: 'ON (prime), then OFF', ok: (_s, t) => turning(t) },
+    { t: 'Magnetos', a: 'START (release when the engine starts)', ok: (_s, t) => turning(t) },
+    { t: 'Mixture', a: 'ADVANCE SMOOTHLY TO RICH', ok: (s) => low(s, 'mix') > 0.85 },
+    { t: 'Oil pressure', a: 'CHECK', ok: (s) => s.eng.every((e) => e.oilP > 0.3) },
     { t: 'Avionics switch (BUS 1 and BUS 2)', a: 'ON', ok: (s) => s.get('avn1') > 0 && s.get('avn2') > 0 },
     { t: 'NAV lights', a: 'ON', ok: (s) => s.get('lt.nav') > 0 },
   ] },
@@ -79,25 +83,26 @@ export const CHECKLISTS: { name: string; items: Item[] }[] = [
     { t: 'Flight instruments (PFD)', a: 'CHECK', ok: (s) => s.powered('pfd') },
     { t: 'Altimeter', a: 'SET' },
     { t: 'Fuel quantity', a: 'CHECK', ok: (_s, t) => t.fuel > t.fuelMax * 0.2 },
-    { t: 'Mixture', a: 'RICH', ok: (s) => s.get('mix') > 0.85 },
+    { t: 'Mixture', a: 'RICH', ok: (s) => low(s, 'mix') > 0.85 },
     { t: 'Fuel selector valve', a: 'BOTH', ok: (s) => s.get('fuelSel') === 1 },
     { t: 'Elevator trim', a: 'SET FOR TAKEOFF' },
-    { t: 'Magnetos (1800 RPM)', a: 'CHECK, then BOTH', ok: (s) => s.get('mag') === 3 },
+    { t: 'Magnetos (1800 RPM)', a: 'CHECK, then BOTH', ok: (s) => low(s, 'mag') === 3 && high(s, 'mag') === 3 },
     { t: 'Flaps', a: 'UP or 10°', ok: (_s, t) => t.flaps <= 1 },
     { t: 'Strobe and landing lights', a: 'ON', ok: (s) => s.get('lt.strobe') > 0 && s.get('lt.land') > 0 },
     { t: 'Pitot heat', a: 'AS REQUIRED' },
     { t: 'Parking brake', a: 'RELEASE', ok: (_s, t) => !t.parkingBrake },
   ] },
   { name: 'CRUISE', items: [
-    { t: 'Power', a: '2100-2700 RPM', ok: (s) => s.eng[0].rpm >= 2100 && s.eng[0].rpm <= 2700 },
+    { t: 'Power', a: '2100-2700 RPM', ok: (s) => s.eng.every((e) => e.rpm >= 2100 && e.rpm <= 2700) },
     { t: 'Elevator trim', a: 'ADJUST' },
-    { t: 'Mixture', a: 'LEAN (EGT page)', ok: (s) => s.get('mix') < 0.85 },
+    { t: 'Mixture', a: 'LEAN (EGT page)', ok: (s) => high(s, 'mix') < 0.85 },
     { t: 'Fuel pump', a: 'OFF', ok: (s) => !s.get('fuelPump') },
   ] },
   { name: 'BEFORE LANDING', items: [
     { t: 'Pilot and passenger seats', a: 'ADJUSTED, LOCKED' },
     { t: 'Fuel selector valve', a: 'BOTH', ok: (s) => s.get('fuelSel') === 1 },
-    { t: 'Mixture', a: 'RICH', ok: (s) => s.get('mix') > 0.85 },
+    { t: 'Mixture', a: 'RICH', ok: (s) => low(s, 'mix') > 0.85 },
+    { t: 'Landing gear', a: 'DOWN', ok: (_s, t) => t.gear > 0.98 },
     { t: 'Landing light', a: 'ON', ok: (s) => s.get('lt.land') > 0 },
     { t: 'Autopilot', a: 'OFF', ok: (_s, t) => !t.ap.on },
     { t: 'Flaps (below 110 KIAS)', a: 'AS DESIRED', ok: (_s, t) => t.flaps >= 1 },
@@ -806,7 +811,7 @@ function mfdPage(c: C2, x: number, y: number, w: number, h: number, g: Lx1000, t
       break;
     }
     case 'TRIP': {
-      const gs = Math.max(t.speed * KT, 1), left = live.left / NM, fuelGal = t.fuel / KG_GAL, ff = Math.max(sys?.eng[0].ff ?? 0, 0.1) / KG_GAL;
+      const gs = Math.max(t.speed * KT, 1), left = live.left / NM, fuelGal = t.fuel / KG_GAL, ff = Math.max(sys?.eng.reduce((a, e) => a + e.ff, 0) ?? 0, 0.1) / KG_GAL;
       const L: [string, string][] = [['FROM', F[0]?.id ?? '----'], ['TO', F[F.length - 1]?.id ?? '----'], ['DIS', `${left.toFixed(1)}NM`], ['GS', `${Math.round(gs)}KT`], ['ETE', live.route ? hhmm((left / gs) * 3600) : '__:__'], ['FUEL ON BOARD', `${fuelGal.toFixed(1)}GAL`], ['FUEL FLOW', `${ff.toFixed(1)}GPH`], ['ENDURANCE', hhmm((fuelGal / ff) * 3600)], ['FUEL AT DEST', live.route ? `${(live.fuelAt / KG_GAL).toFixed(1)}GAL` : '----'], ['RANGE', `${Math.round((fuelGal / ff) * gs)}NM`]];
       L.forEach(([a, b], i) => { tx(c, a, x + 30, row(i), 19, '#fff'); tx(c, b, x + w * 0.62, row(i), 21, i >= 5 && fuelGal / ff < 0.75 ? COL.AMB : COL.CYN, 'right', 700); });
       break;
@@ -869,7 +874,7 @@ function mfdPage(c: C2, x: number, y: number, w: number, h: number, g: Lx1000, t
 export function drawEis(c: C2, x: number, y: number, w: number, h: number, g: Lx1000, t: Telemetry, sys: AircraftSystems | null) {
   c.fillStyle = '#0a0d10'; c.fillRect(x, y, w, h);
   c.strokeStyle = '#3c4247'; c.lineWidth = 2; c.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  const E = sys?.eng[0], rpm = E?.rpm ?? 0, cx = x + w / 2;
+  const E = sys?.eng[0], rpm = E?.rpm ?? 0, cx = x + w / 2, E2 = sys && sys.n > 1 ? sys.eng[1] : null;
   tx(c, g.eis, cx, y + 16, 17, '#fff', 'center', 700);
   // RPM arc
   const R = 64, cy = y + 112, a0 = Math.PI * 0.8, a1 = Math.PI * 2.2, A = (v: number) => a0 + (clamp(v, 0, 3000) / 3000) * (a1 - a0);
@@ -878,16 +883,22 @@ export function drawEis(c: C2, x: number, y: number, w: number, h: number, g: Lx
   arc(0, 2100, '#2c3338'); arc(2100, 2700, COL.GRN); arc(2700, 3000, '#2c3338');
   c.strokeStyle = COL.RED; c.lineWidth = 4; c.beginPath(); c.moveTo(cx + Math.cos(A(2700)) * (R - 10), cy + Math.sin(A(2700)) * (R - 10)); c.lineTo(cx + Math.cos(A(2700)) * (R + 10), cy + Math.sin(A(2700)) * (R + 10)); c.stroke();
   c.fillStyle = '#fff'; c.save(); c.translate(cx, cy); c.rotate(A(rpm)); c.beginPath(); c.moveTo(R + 6, 0); c.lineTo(R - 16, -7); c.lineTo(R - 16, 7); c.fill(); c.restore();
-  tx(c, String(Math.round(rpm / 10) * 10), cx, cy + 8, 30, rpm > 2700 ? COL.RED : '#fff', 'center', 700);
+  if (E2) {
+    c.fillStyle = COL.CYN; c.save(); c.translate(cx, cy); c.rotate(A(E2.rpm)); c.beginPath(); c.moveTo(R + 6, 0); c.lineTo(R - 16, -7); c.lineTo(R - 16, 7); c.fill(); c.restore();
+    tx(c, `L ${Math.round(rpm / 10) * 10}`, cx, cy - 12, 22, '#fff', 'center', 700); tx(c, `R ${Math.round(E2.rpm / 10) * 10}`, cx, cy + 14, 22, COL.CYN, 'center', 700);
+  } else tx(c, String(Math.round(rpm / 10) * 10), cx, cy + 8, 30, rpm > 2700 ? COL.RED : '#fff', 'center', 700);
   tx(c, 'RPM', cx, cy + 36, 15, '#fff', 'center');
-  const bar = (label: string, yy: number, v: number, lo: number, hi: number, green: [number, number], txt: string, red?: [number, number]) => {
+  const bar = (label: string, yy: number, v: number, lo: number, hi: number, green: [number, number], txt: string, red?: [number, number], v2?: number) => {
     tx(c, label, x + 10, yy, 15, '#fff'); tx(c, txt, x + w - 10, yy, 17, v < green[0] || v > green[1] ? (red && (v < red[0] || v > red[1]) ? COL.RED : COL.AMB) : '#fff', 'right', 700);
     const bx = x + 12, bw = w - 24, by = yy + 14, P = (q: number) => bx + (clamp(q, lo, hi) - lo) / (hi - lo) * bw;
     c.fillStyle = '#2c3338'; c.fillRect(bx, by, bw, 6);
     c.fillStyle = COL.GRN; c.fillRect(P(green[0]), by, P(green[1]) - P(green[0]), 6);
     if (red) { c.fillStyle = COL.RED; c.fillRect(P(red[1]), by - 2, 3, 10); }
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(P(v), by - 2); c.lineTo(P(v) - 6, by - 10); c.lineTo(P(v) + 6, by - 10); c.fill();
+    if (v2 !== undefined) { c.fillStyle = COL.CYN; c.beginPath(); c.moveTo(P(v2), by + 8); c.lineTo(P(v2) - 6, by + 16); c.lineTo(P(v2) + 6, by + 16); c.fill(); }
   };
+  const pair = (f: (q: NonNullable<typeof E>) => number, d = 0): [string, number | undefined] => (E && E2 ? [`${f(E).toFixed(d)} | ${f(E2).toFixed(d)}`, f(E2)] : [f(E ?? ({ ff: 0, oilP: 0, oilT: 20, egt: 20 } as never)).toFixed(d), undefined]);
+  const pf = pair((q) => q.ff / KG_GAL, 1), pp = pair((q) => q.oilP * 100), pt = pair((q) => q.oilT * 1.8 + 32), pe = pair((q) => q.egt * 1.8 + 32);
   const ffg = (E?.ff ?? 0) / KG_GAL, oilP = (E?.oilP ?? 0) * 100, oilT = (E?.oilT ?? 20) * 1.8 + 32, egt = (E?.egt ?? 20) * 1.8 + 32, vac = E && (t.engines[0]?.running) ? 5.0 + clamp01(rpm / 2700) * 0.4 : 0;
   if (g.eis === 'LEAN') {
     // Exhaust temperature of each cylinder; the hottest one shows how far from peak the mixture is
@@ -895,12 +906,12 @@ export function drawEis(c: C2, x: number, y: number, w: number, h: number, g: Lx
     tx(c, 'EGT °F', cx, y + 196, 15, '#fff', 'center');
     cyl.forEach((v, i) => { const bh = clamp((v - 1000) / 600, 0, 1) * 150, bx = x + 22 + i * 44; c.fillStyle = '#2c3338'; c.fillRect(bx, y + 360 - 150, 28, 150); c.fillStyle = i === 1 ? COL.CYN : '#fff'; c.fillRect(bx, y + 360 - bh, 28, bh); tx(c, String(i + 1), bx + 14, y + 376, 15, '#fff', 'center'); });
     tx(c, `ΔPEAK ${Math.round(Math.max(...cyl) - peak)}°F`, cx, y + 410, 17, COL.CYN, 'center', 700);
-    bar('FFLOW GPH', y + 450, ffg, 0, 20, [0, 14], ffg.toFixed(1));
+    bar('FFLOW GPH', y + 450, ffg, 0, 20, [0, 14], pf[0], undefined, pf[1]);
   } else {
-    bar('FFLOW GPH', y + 180, ffg, 0, 20, [0, 14], ffg.toFixed(1));
-    bar('OIL PRES', y + 226, oilP, 0, 115, [50, 90], String(Math.round(oilP)), [20, 115]);
-    bar('OIL TEMP', y + 272, oilT, 75, 250, [100, 245], String(Math.round(oilT)), [0, 245]);
-    bar('EGT', y + 318, egt, 1000, 1700, [1000, 1650], String(Math.round(egt)));
+    bar('FFLOW GPH', y + 180, ffg, 0, 20, [0, 14], pf[0], undefined, pf[1]);
+    bar('OIL PRES', y + 226, oilP, 0, 115, [50, 90], pp[0], [20, 115], pp[1]);
+    bar('OIL TEMP', y + 272, oilT, 75, 250, [100, 245], pt[0], [0, 245], pt[1]);
+    bar('EGT', y + 318, egt, 1000, 1700, [1000, 1650], pe[0], undefined, pe[1]);
     bar('VAC', y + 364, vac, 3, 7, [4.5, 5.5], vac.toFixed(1));
   }
   // Fuel quantity, each tank (gallons)

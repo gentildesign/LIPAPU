@@ -1,6 +1,5 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -12,16 +11,13 @@ import { clamp01, lerp, smoothstep } from '@/core/math';
 import { CAMERA_MODES, type CameraMode, type Telemetry } from '@/core/types';
 import { GlowBatch } from '@/world/GlowPoints';
 import { liveryOf, type Livery, type VehicleDef } from '../catalog';
-import { airfoil, ModelBuilder, pickSpot, wheel, wing, type VehicleModel } from './common';
-import { buildDeck, DECK_COLORS, pilotEye, type Deck, type HotSpot } from './deck';
+import { airfoil, ModelBuilder, wheel, wing, type VehicleModel } from './common';
+import { pilotEye } from './deck';
 import { COCKPITS } from '../cockpits';
 import type { Deck as Cockpit } from '../cockpits/core/controls';
-import { drawEicas, drawMcp, drawNd, drawPfd } from './displays';
-import { cduKeys, drawCdu, drawDials, drawInfo, drawPlan, drawSystems, paintCard, paintOverhead, paintPedestal } from './instruments';
 import { paintBody, paintFin, paintGlow } from './paint';
 import { dimsOf, type Dims } from './shapes';
 
-type C2 = CanvasRenderingContext2D;
 const CUT = 0.77;
 const REG = '9S-WIM';
 
@@ -42,18 +38,11 @@ export class AirlinerModel implements VehicleModel {
   private fans: { node: TransformNode; disc: TransformNode | null; blades: TransformNode | null }[] = [];
   private legs: { node: TransformNode; axis: 'x' | 'z'; dir: number }[] = [];
   private outer: Mesh[] = [];
-  private inner: Mesh[] = [];
   private lamps: Mesh[] = [];
-  private deck: Deck | null = null;
-  /** Interactive cockpit, for the aircraft that have one; the others keep their deck. */
+  /** Interactive cockpit of the flown aircraft; parked ones have none. */
   readonly interactive: Cockpit | null = null;
-  private screens: { t: DynamicTexture; draw: (c: C2, t: Telemetry) => void }[] = [];
-  private turn = 0;
-  private screenT = 0;
   private mode: CameraMode | null = null;
   private night: PBRMaterial[] = [];
-  /** Printed panels: faint by day, lit from behind after dark. */
-  private lit: PBRMaterial[] = [];
 
   constructor(scene: Scene, private mats: Materials, readonly def: VehicleDef, private detail: 'player' | 'parked' = 'player', livery = 'house') {
     const s = def.spec, player = detail === 'player', D = (this.D = dimsOf(def.id, s)), S = D.S, r = S.r;
@@ -73,20 +62,17 @@ export class AirlinerModel implements VehicleModel {
     this.fin();
     this.undercarriage();
     if (player) {
-      const home = b.root;
-      const make = COCKPITS[def.id];
-      if (make) this.interactive = make(b, D, home, def);
-      else this.deck = buildDeck(b, D, s.deck, home);
+      this.interactive = COCKPITS[def.id](b, D, b.root, def);
     }
     this.modes = CAMERA_MODES;
     const mat = this.surfaces();
     if (player) {
       const groups = b.finish(mat);
-      for (const [name, ms] of groups) (name.startsWith('deck') ? this.inner : name === 'skin' ? this.outer : []).push(...ms);
+      for (const [name, ms] of groups) if (name === 'skin') this.outer.push(...ms);
       this.lights();
       this.setView('chase');
     } else b.melt(mat);
-    b.each(() => { for (const m of this.night) m.emissiveIntensity = atmo.night * 0.9; for (const m of this.lit) m.emissiveIntensity = 0.03 + atmo.night * 0.34; });
+    b.each(() => { for (const m of this.night) m.emissiveIntensity = atmo.night * 0.9; });
   }
 
   // ------------------------------------------------------------ airframe
@@ -263,14 +249,9 @@ export class AirlinerModel implements VehicleModel {
 
   // ------------------------------------------------------------ surfaces and lights
   private surfaces(): (n: string) => Material {
-    const { b, mats, L, D, def } = this, player = this.detail === 'player', k = player ? 1 : 0.5, s = def.spec, DC = DECK_COLORS[s.deck], base = L.body, deck = 'dk' + s.deck, cache = new Map<string, Material>();
+    const { b, mats, L, D, def } = this, player = this.detail === 'player', k = player ? 1 : 0.5, base = L.body, cache = new Map<string, Material>();
     const body = b.canvas('livery', 4096 * k, 1024 * k, (x) => paintBody(x, 4096 * k, 1024 * k, D, L, REG)), glow = b.canvas('glow', 2048 * k, 512 * k, (x) => paintGlow(x, 2048 * k, 512 * k, D)), fin = b.canvas('fin', 512 * k, 512 * k, (x) => paintFin(x, 512 * k, 512 * k, L));
-    const screen = (name: string, w: number, h: number, draw: (c: C2, t: Telemetry) => void, first?: (c: C2) => void) => { const t = b.canvas(name, w, h, (c) => { c.fillStyle = '#04070a'; c.fillRect(0, 0, w, h); first?.(c); }, true); this.screens.push({ t, draw }); return b.paint(name, '#000000', 0.5, 0, (m) => { m.directIntensity = 0.12; m.environmentIntensity = 0.35; m.emissiveTexture = t; m.emissiveColor.set(1, 1, 1); m.emissiveIntensity = 0.85; }); };
     const both = (m: PBRMaterial) => { m.backFaceCulling = false; m.twoSidedLighting = true; }, gloss = (m: PBRMaterial) => { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.5; m.clearCoat.roughness = 0.12; };
-    const C = (key: string, col: string, rough: number, glowK = 1, t?: (m: PBRMaterial) => void) => mats.cabin('cb_' + key, col, rough, glowK, t), lit = (key: string, col: string, n: number, tint = col) => mats.pbr('cb_' + key, col, 0.6, 0, (m) => { m.emissiveColor.set(0, 0, 0); m.emissiveColor = m.albedoColor.clone(); m.emissiveIntensity = n; void tint; });
-    const printed = (name: string, w: number, h: number, draw: (c: C2) => void) => b.paint(name, '#ffffff', 0.82, 0, (m) => { both(m); m.albedoTexture = m.emissiveTexture = b.canvas(name, w, h, draw); m.emissiveColor.set(...((s.deck === 'glass' ? [0.62, 0.8, 1.35] : [1, 0.86, 0.68]) as [number, number, number])); this.lit.push(m); });
-    // The latest decks bathe in blue light after dark
-    const mood = s.deck === 'glass' ? (m: PBRMaterial) => { m.emissiveColor.r *= 0.55; m.emissiveColor.g *= 0.9; m.emissiveColor.b *= 2.6; } : undefined;
     const make = (n: string): Material => {
       if (n.startsWith('ck') && this.interactive) return this.interactive.material(n);
       switch (n) {
@@ -293,69 +274,7 @@ export class AirlinerModel implements VehicleModel {
         case 'steel': return mats.pbr('airSteel', '#a9afb2', 0.4, 0.75);
         case 'tyre': return mats.pbr('tyre', '#161616', 0.85);
         case 'rim': return mats.pbr('airRim', '#9aa0a3', 0.4, 0.8);
-        // Flight deck
-        case 'scrPfd': return screen(n, 512, 512, (c, t) => drawPfd(c, 512, t));
-        case 'scrNd': return screen(n, 512, 512, (c, t) => drawNd(c, 512, t));
-        case 'scrEng': return screen(n, s.deck === 'light' ? 320 : 448, 512, (c, t) => drawEicas(c, s.deck === 'light' ? 320 : 448, 512, t));
-        case 'scrMcp': return screen(n, 640, 64, (c, t) => drawMcp(c, 640, 64, t));
-        case 'scrPfdW': return screen(n, 768, 512, (c, t) => { c.save(); c.translate(256, 0); drawPfd(c, 512, t); c.restore(); drawInfo(c, 256, 512, t); });
-        case 'scrNdW': return screen(n, 768, 512, (c, t) => { drawNd(c, 512, t); c.save(); c.translate(512, 0); drawPlan(c, 256, 512, t); c.restore(); });
-        case 'scrEngW': return screen(n, 768, 512, (c, t) => { drawEicas(c, 384, 512, t); c.save(); c.translate(384, 0); drawSystems(c, 384, 512, t); c.restore(); });
-        case 'scrSys': return screen(n, 512, 512, (c, t) => drawSystems(c, 512, 512, t));
-        case 'scrCdu': return screen(n, 384, 512, (c, t) => drawCdu(c, 384, 512, t), (c) => cduKeys(c, 384, 512));
-        case 'scrDial': return screen(n, 1024, 512, (c, t) => drawDials(c, 256, t));
-        case 'ovh': return printed(n, 1024, 1024, (c) => paintOverhead(c, 1024, DC.panel, s.deck === 'yoke'));
-        case 'face': return printed(n, 2048, 512, (c) => this.deck!.face(c, 2048, 512));
-        case 'ped': return printed(n, 512, 1024, (c) => paintPedestal(c, 512, 1024, DC.panel, s.deck === 'yoke'));
-        case 'card': return printed(n, 256, 420, (c) => paintCard(c, 256, 420));
-        case 'sheep': return b.paint(n, s.deck === 'yoke' ? '#a8a29b' : '#8f8a88', 0.98, 0, (m) => { m.albedoTexture = b.canvas(n, 256, 256, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 5200; i++) { const q = Math.random(); c.fillStyle = `rgba(${q > 0.5 ? '40,36,32' : '255,255,255'},${0.05 + q * 0.13})`; c.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); } }); });
-        case 'cream': return C('cream', '#e6dfcd', 0.45, 1.6);
-        case 'ambient': return b.paint(n, '#0b0d10', 0.6, 0, (m) => { m.emissiveColor.set(0.12, 0.34, 1); this.lit.push(m); });
-        case 'panel': return C(deck + 'P', DC.panel, 0.8, 1, mood);
-        case 'panelD': return C(deck + 'D', DC.dark, 0.7, 1.4, mood);
-        case 'frame': return C(deck + 'F', s.deck === 'yoke' ? '#94836f' : DC.panel, 0.85, 0.8, (m) => { both(m); mood?.(m); });
-        case 'trim': return C(deck + 'T', DC.trim, s.deck === 'business' ? 0.35 : 0.75, 1, mood);
-        case 'seat': return C(deck + 'S', DC.seat, 0.85);
-        case 'hood': return b.paint('H', base, 0.4, 0.05, both);
-        case 'knob': return C('knob', '#c9cccd', 0.45, 1.5);
-        case 'mark': return C('mark', '#f1f3f0', 0.6, 6);
-        case 'amber': return lit('amber', '#ff9d1f', 0.9);
-        case 'green': return lit('green', '#2ee06a', 0.8);
-        case 'red': return C('red', '#c22a1e', 0.5, 2);
-        // Cabin
-        case 'wall': return C('wall', '#e6e2d8', 0.75, 2.4, both);
-        case 'dado': return C('dado', '#b9b3a6', 0.8, 2, both);
-        case 'reveal': return C('reveal', '#efece4', 0.6, 2.4, both);
-        case 'bin': return C('bin', '#f0eee8', 0.45, 2.4);
-        case 'ceil': return C('ceil', '#f1efe9', 0.8, 2.6, both);
-        case 'doorC': return C('door', '#d3cfc5', 0.6, 2.2, both);
-        case 'curtain': return C('curtain' + L.id, L.accent, 0.95, 1.6, both);
-        case 'carpet': return C('carpet', '#2f3947', 0.98, 1.6);
-        case 'trimC': return C('trim', '#8b9095', 0.6, 1.8);
-        case 'seatC': return C('seat' + L.id + (L.id === 'house' ? def.id : ''), shade(L.accent), 0.85, 1.8);
-        case 'seatLux': return C('lux' + L.id + (L.id === 'house' ? def.id : ''), '#4a4e57', 0.7, 1.8);
-        case 'leather': return C('leather', '#c7b299', 0.55, 1.8);
-        case 'linen': return C('linen', '#ece8df', 0.9, 2);
-        case 'wood': return C('wood', '#5a3723', 0.25, 1.6);
-        case 'light': return lit('light', '#fff3dd', 1.5);
-        case 'mood': return lit('mood', '#ffe2b8', 0.9);
-        case 'glow': return lit('dome', '#ffd9a0', 0.5);
-        case 'exit': return lit('exit', '#19c95a', 1.1);
-        case 'sign': return lit('sign', '#ffc36b', 0.8);
-        case 'ife': return b.paint('ife', '#000000', 0.2, 0, (m) => { m.emissiveTexture = b.canvas('ife', 256, 160, (c) => { const g = c.createLinearGradient(0, 0, 256, 160); g.addColorStop(0, '#0b2a4a'); g.addColorStop(1, '#0e5a6e'); c.fillStyle = g; c.fillRect(0, 0, 256, 160); c.fillStyle = '#e9b84a'; c.beginPath(); c.moveTo(20, 118); c.quadraticCurveTo(120, 20, 232, 84); c.lineTo(232, 87); c.quadraticCurveTo(120, 25, 20, 121); c.fill(); c.fillStyle = '#fff'; c.font = '700 20px Arial'; c.fillText(L.airline, 18, 34); }); m.emissiveColor.set(1, 1, 1); m.emissiveIntensity = 0.6; });
-        case 'ifeOff': return C('ifeOff', '#14181c', 0.2);
-        case 'label': return C('label', '#f3f3ee', 0.7, 2);
-        case 'uldA': return C('uldA', '#aab1b6', 0.45, 1.8);
-        case 'uldB': return C('uldB', '#c4c8ca', 0.5, 1.8);
-        case 'uldC': return C('uldC' + L.id, L.accent, 0.6, 1.8);
-        case 'skin1': return C('skin1', '#5b3a26', 0.7, 1.8);
-        case 'skin2': return C('skin2', '#7a4f33', 0.7, 1.8);
-        case 'skin3': return C('skin3', '#c99a78', 0.7, 1.8);
-        case 'hair': return C('hair', '#17120f', 0.9);
-        case 'hairG': return C('hairG', '#8d8a86', 0.9, 1.6);
-        case 'shirt': return C('shirt', '#d9dad8', 0.9, 0.5);
-        case 'crew': return C('crew' + L.id, L.accent, 0.8, 1.8);
-        default: { const P: Record<string, string> = { paxWhite: '#e9e7e1', paxBlue: '#3c5f8d', paxRed: '#a8372f', paxGreen: '#3f6f4c', paxGold: '#c08a2c', paxNavy: '#222b3a', paxGrey: '#6f7377' }; return P[n] ? C(n, P[n], 0.9, 1.8) : mats.pbr('airMisc', '#888888', 0.6); }
+        default: return mats.pbr('airMisc', '#888888', 0.6);
       }
     };
     return (n) => { let m = cache.get(n); if (!m) cache.set(n, (m = make(n))); return m; };
@@ -384,7 +303,6 @@ export class AirlinerModel implements VehicleModel {
     this.mode = mode;
     const cock = mode === 'cockpit';
     for (const m of this.outer) m.setEnabled(!cock);
-    for (const m of this.inner) m.setEnabled(cock);
     this.interactive?.setVisible(cock);
   }
   // Eye point: the seat or instrument view chosen in an interactive cockpit
@@ -404,9 +322,9 @@ export class AirlinerModel implements VehicleModel {
     const c = this.interactive;
     return c ? c.views[c.view].fov : 1;
   }
-  pick(px: number, py: number): HotSpot | null {
-    if (this.interactive) { const label = this.interactive.hover(px, py); return label ? { p: [0, 0, 0], r: 0, label } : null; }
-    return this.deck ? pickSpot(this.root, this.deck.spots, px, py) : null;
+  /** Name of the cockpit control under a point of the page. */
+  pick(px: number, py: number): string | null {
+    return this.interactive?.hover(px, py) ?? null;
   }
 
   update(dt: number, t: Telemetry, ctl: { pitch: number; roll: number; yaw: number }) {
@@ -430,23 +348,10 @@ export class AirlinerModel implements VehicleModel {
     this.lamps[0]?.setEnabled(lp ? lp.nav : t.lights || atmo.night > 0.3);
     this.lamps[1]?.setEnabled(lp ? lp.strobe || lp.beacon : t.lights || t.engines.some((e) => e.running));
     this.lamps[2]?.setEnabled(lp ? lp.landing && t.gear > 0.5 : t.lights && t.gear > 0.5);
-    if (this.mode === 'cockpit' && this.interactive) { this.interactive.update(dt, t, ctl); return; }
-    if (this.mode !== 'cockpit' || !this.deck) return;
-    this.deck.update(dt, t, ctl);
-    // One display is redrawn at a time, each about twelve times per second
-    this.screenT -= dt;
-    if (this.screenT > 0 || !this.screens.length) return;
-    this.screenT = 0.02;
-    for (let i = this.screens.length > 6 ? 2 : 1; i > 0; i--) { const s = this.screens[this.turn++ % this.screens.length]; s.draw(s.t.getContext() as unknown as C2, t); s.t.update(true); }
+    if (this.mode === 'cockpit') this.interactive?.update(dt, t, ctl);
   }
   dispose() {
     this.interactive?.dispose();
     this.b.dispose();
   }
-}
-
-/** Seat cloth: the airline colour, calmer. */
-function shade(h: string) {
-  const n = parseInt(h.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], g = (c[0] + c[1] + c[2]) / 3;
-  return '#' + c.map((v) => Math.round(Math.min(255, (g + (v - g) * 0.62) * 0.72 + 24)).toString(16).padStart(2, '0')).join('');
 }

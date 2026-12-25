@@ -13,6 +13,7 @@ import { AMBER, BLUE, GREEN, RED, WHITE } from '../core/controls';
 import { DEG, drawNd, drawPfd, FT, KT, RAD } from '../liner/efis';
 import { CDU, cduKeys, Fms, type FmsCtx } from '../liner/fms';
 import { Liner, type PbOpt } from '../liner/Liner';
+import { drawAirspeed, drawAltimeter, drawVertical } from '../liner/rounds';
 import { drawClock, drawEwd, drawIesi, drawRms, drawSysPage, MFD_PAGES, PWR_MGT } from './displays';
 
 const PAL: Palette = { panel: '#3e444b', dark: '#1b1e21', frame: '#80868c', trim: '#b7b2a8', seat: '#2b3442', cloth: '#56606d', floor: '#34373b', knob: '#17191b', label: '#eeeeea', glow: [0.86, 0.92, 1] };
@@ -22,6 +23,10 @@ const RANGES = [10, 20, 40, 80, 160, 320];
 /** Power lever positions: reverse, ground idle, flight idle; above flight idle the lever sets the power. */
 const PL_GI = 0.12, PL_FI = 0.2, PL_REV = 0.08;
 const LAB = '#e9ebe8';
+/** Push-button of the overhead panel: place, switch, name on the panel, spoken name, legends. */
+type Pb = [number, string, string, string, PbOpt?];
+/** Light grey panels and tan leather of the single-engine aircraft. */
+export const TAN: Palette = { panel: '#5b5e60', dark: '#24262a', frame: '#8e9296', trim: '#aa9f8b', seat: '#7a5a3c', cloth: '#a9855c', floor: '#4a4038', knob: '#17191b', label: '#f4f2ec', glow: [1, 0.95, 0.84] };
 
 /**
  * Lokele 72: twin turboprop regional airliner, glass cockpit of five portrait displays (in the manner of the 72-600).
@@ -49,8 +54,14 @@ export class Lokele72 extends Liner {
   private flapT = 0;
   private gearT = 0;
 
-  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef) {
-    super(b, D, home, def, PAL);
+  /** Single-engine aircraft: one power lever, one condition lever, one fire handle, both generators on the engine. */
+  private readonly one: boolean;
+  private readonly es: number[];
+
+  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef, pal: Palette = PAL) {
+    super(b, D, home, def, pal);
+    this.one = def.spec.engines === 1;
+    this.es = this.one ? [0] : [0, 1];
     this.fms = [new Fms('atr', def.spec.ceiling), new Fms('atr', def.spec.ceiling)];
     this.efis[0].range = this.efis[1].range = 20;
     const E: V3 = [-XS, EY, EZ];
@@ -137,7 +148,11 @@ export class Lokele72 extends Liner {
       P.text(x, 0.132, 'CHR', 0.0019, { color: LAB });
       P.text(x, 0.065, 'LOUDSPEAKER', 0.0021, { color: LAB });
       this.knob(P, x, 0.04, { id: 'spk' + (i + 1), label: T('Loudspeaker volume: radio voice'), size: 0.008, get: () => settings.get().radioVolume, set: (q) => settings.set({ radioVolume: q }) });
-      P.text(x, -0.18, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#c9ccc9', weight: 700, glow: false });
+      this.quickKeys(P, 0, -0.125, i, 1.05);
+      P.text(0, -0.058, 'QUICK KEYS', 0.0034, { color: LAB, weight: 700 }); P.line([[-0.125, -0.058], [-0.03, -0.058]], LAB, 0.0005); P.line([[0.03, -0.058], [0.125, -0.058]], LAB, 0.0005);
+      P.text(x, 0.005, 'WIPERS', 0.0024, { color: LAB, weight: 700 });
+      this.rotary(P, x, -0.025, { id: 'wiper' + (i + 1), label: T('Windshield wipers (off, slow, fast)'), angles: [-0.8, 0, 0.8], labels: ['OFF', 'SLOW', 'FAST'], labelSize: 0.0022, size: 0.01, get: () => this.wipers, set: (q) => { this.wipers = q; }, text: (q) => ['OFF', 'SLOW', 'FAST'][q] ?? '' });
+      P.text(0, -0.218, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#c9ccc9', weight: 700, glow: false });
       for (const [sx, sy] of [[-0.19, 0.24], [0.19, 0.24], [-0.19, -0.24], [0.19, -0.24]]) P.screw(sx, sy, 0.0028);
     }
     // Standby instrument with its own altimeter setting
@@ -146,9 +161,18 @@ export class Lokele72 extends Liner {
     this.encoder(C, -0.175, -0.135, { id: 'iesi.baro', label: T('Standby altimeter setting (push: standard)'), size: 0.006, step: (d) => { this.iesiHpa = clamp(this.iesiHpa + d, 945, 1050); }, press: () => { this.iesiHpa = 1013; }, text: () => `${Math.round(this.iesiHpa)} hPa` });
     // Landing gear lever and its lights
     this.gear(C, 0.27, -0.1);
+    // Round standby dials
+    this.dials3(C, -0.105);
     // Placards
-    C.text(0, -0.2, 'LOKELE 72', 0.0034, { color: '#c9ccc9', weight: 800, glow: false });
-    C.text(0, -0.215, 'MAX OPERATING SPEED 250 KT   GEAR EXT 180 KT', 0.0016, { color: '#c9ccc9', glow: false });
+    C.text(0, -0.2, this.def.name.toUpperCase(), 0.0034, { color: '#c9ccc9', weight: 800, glow: false });
+    C.text(0, -0.215, `MAX OPERATING SPEED ${Math.round(this.def.spec.vMax * KT)} KT   GEAR EXT ${Math.round(this.def.spec.vMax * KT * 0.72)} KT`, 0.0016, { color: '#c9ccc9', glow: false });
+  }
+  /** Airspeed, altitude and vertical speed on dials of their own. */
+  private dials3(P: Panel, y: number) {
+    const vmo = this.def.spec.vMax * KT, d = 0.084;
+    this.round('rdSpd', P, -0.1, y, d, (c, S, t) => drawAirspeed(c, S, t.ias * KT, vmo));
+    this.round('rdAlt', P, 0, y, d, (c, S, t) => drawAltimeter(c, S, t.altitude * FT, this.iesiHpa));
+    this.round('rdVs', P, 0.1, y, d, (c, S, t) => drawVertical(c, S, t.verticalSpeed * FT * 60));
   }
   private gear(P: Panel, x: number, y: number) {
     P.rect(x, y, 0.008, 0.09, { fill: '#08090a' });
@@ -273,7 +297,7 @@ export class Lokele72 extends Liner {
     // Speed target (manual on this aircraft): a knob beside the altitude
     txt(0.225, 0.03, 'IAS');
     this.encoder(P, 0.225, -0.004, { id: 'fg.spd', label: lab('Airspeed target'), size: 0.0068, step: (d) => this.spdStep(d), text: () => `${Math.round((t()?.ap.spd ?? 0) * KT)} kt` });
-    txt(0.27, 0.0, 'LOKELE', 0.0022);
+    txt(0.27, 0.0, this.def.name.split(' ')[0].toUpperCase(), 0.0022);
   }
   private fdLatNow() { const a = this.tel?.ap; return a?.on ? (a.lat === 'HDG' ? 'HDG' : a.lat === 'NAV' || a.lat === 'LOC' ? 'NAV' : 'ROL') : this.fdLat; }
   private fdVertNow() { const a = this.tel?.ap; return a?.on ? (a.vert === 'ALT' ? 'ALT' : a.vert === 'VS' ? 'VS' : a.vert === 'FLCH' ? 'IAS' : 'PIT') : this.fdVert; }
@@ -321,13 +345,13 @@ export class Lokele72 extends Liner {
     const h = len / 4, sec = (P: Panel, y: number, s: string, x0 = -0.27, x1 = 0.27) => { P.text((x0 + x1) / 2, y, s, 0.0026, { color: LAB, weight: 700 }); P.line([[x0, y - 0.006], [(x0 + x1) / 2 - s.length * 0.0015 - 0.01, y - 0.006]], LAB, 0.0005); P.line([[(x0 + x1) / 2 + s.length * 0.0012 + 0.01, y - 0.006], [x1, y - 0.006]], LAB, 0.0005); };
     const lbl = (P: Panel, x: number, y: number, s: string, sz = 0.0019) => P.text(x, y, s, sz, { color: LAB });
     const pw = 0.022, ph = 0.019;
-    const pbs = (P: Panel, y: number, list: [number, string, string, string, PbOpt?][]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.0215, name); this.pbSw(P, x, y, id, `${what}`, { w: pw, h: ph, ...(o ?? {}) }); });
-    const run = (i: number) => !!this.tel?.engines[i]?.running;
+    const pbs = (P: Panel, y: number, list: Pb[]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.0215, name); this.pbSw(P, x, y, id, `${what}`, { w: pw, h: ph, ...(o ?? {}) }); });
+    const one = this.one, run = (i: number) => !!this.tel?.engines[one ? 0 : i]?.running;
     // --- rear half: fire handles and engine start, electrical, fuel and hydraulics
     sec(R, h - 0.02, 'ENG FIRE   ·   ENG START');
-    for (const i of [0, 1]) this.fireHandle(R, i ? 0.19 : -0.19, h - 0.07, i);
+    for (const i of this.es) this.fireHandle(R, i ? 0.19 : -0.19, h - 0.07, i);
     this.rotary(R, -0.045, h - 0.075, { id: 'ovh.startSel', label: T('Engine start selector'), angles: [-1.2, -0.6, 0, 0.6, 1.2], labels: ['OFF', 'START A', 'START B', 'A & B', 'CRANK'], labelSize: 0.0016, size: 0.011, ...this.sw('startSel'), text: (q) => ['OFF / START ABORT', 'START A', 'START B', 'START A & B', 'CRANK'][q] ?? '' });
-    for (const i of [0, 1]) { const x = 0.035 + i * 0.045; lbl(R, x, h - 0.05, `START ${i + 1}`); this.pbSw(R, x, h - 0.07, 'start' + (i + 1), T('Engine {0} start', i + 1), { w: pw, h: ph, bot: 'ON', botCol: WHITE, botOn: (q) => q > 0, top: 'FAULT', topOn: () => false }); }
+    for (const i of this.es) { const x = 0.035 + i * 0.045; lbl(R, x, h - 0.05, one ? 'START' : `START ${i + 1}`); this.pbSw(R, x, h - 0.07, 'start' + (i + 1), T('Engine {0} start', i + 1), { w: pw, h: ph, bot: 'ON', botCol: WHITE, botOn: (q) => q > 0, top: 'FAULT', topOn: () => false }); }
     sec(R, 0.06, 'ELECTRICAL');
     pbs(R, 0.025, [
       [-0.22, 'dcgen1', 'DC GEN 1', T('DC generator 1'), { top: 'FAULT', topOn: () => this.S('dcgen1') > 0 && !run(0) }],
@@ -348,7 +372,7 @@ export class Lokele72 extends Liner {
       [0.165, 'hydXfeed', 'X FEED', T('Hydraulic cross feed'), { bot: 'OPEN', botCol: WHITE, botOn: (q) => q > 0 }],
       [0.225, 'hydGreen', 'GREEN', T('Green hydraulic main pump'), { top: 'LO PR', topOn: () => (this.sys?.hyd[1] ?? 1) < 0.5 }],
     ]);
-    lbl(R, -0.145, -0.165, 'FUEL CROSS FEED: ONE PUMP FEEDS BOTH ENGINES', 0.0014);
+    lbl(R, -0.145, -0.165, one ? 'EITHER PUMP FEEDS THE ENGINE' : 'FUEL CROSS FEED: ONE PUMP FEEDS BOTH ENGINES', 0.0014);
     // --- front half: air, anti-icing, lights, signs
     sec(F, h - 0.02, 'ANTI ICING / DE ICING');
     pbs(F, h - 0.06, [
@@ -357,16 +381,16 @@ export class Lokele72 extends Liner {
       [-0.09, 'wshL', 'WSH L', T('Left windshield heating'), {}],
       [-0.03, 'wshR', 'WSH R', T('Right windshield heating'), {}],
       [0.05, 'deiceAF', 'AIRFRAME', T('Airframe de-icing boots'), { bot: 'ON', botCol: BLUE, botOn: (q) => q > 0 }],
-      [0.13, 'deiceEng1', 'ENG 1', T('Engine 1 de-icing'), { bot: 'ON', botCol: BLUE, botOn: (q) => q > 0 }],
-      [0.2, 'deiceEng2', 'ENG 2', T('Engine 2 de-icing'), { bot: 'ON', botCol: BLUE, botOn: (q) => q > 0 }],
+      [0.13, 'deiceEng1', one ? 'ENGINE' : 'ENG 1', T('Engine 1 de-icing'), { bot: 'ON', botCol: BLUE, botOn: (q) => q > 0 }],
+      ...(one ? [] : [[0.2, 'deiceEng2', 'ENG 2', T('Engine 2 de-icing'), { bot: 'ON', botCol: BLUE, botOn: (q: number) => q > 0 }] as Pb]),
     ]);
     sec(F, 0.07, 'AIR');
     pbs(F, 0.032, [
       [-0.2, 'bleed1', 'BLEED 1', T('Engine 1 bleed'), { top: 'FAULT', topOn: () => this.S('bleed1') > 0 && !run(0) && !this.tel?.onGround }],
       [-0.12, 'pack1', 'PACK 1', T('Air conditioning pack 1'), {}],
-      [0, 'xvalve', 'X VALVE', T('Bleed cross valve'), { bot: 'OPEN', botCol: WHITE, botOn: (q) => q > 0 }],
+      ...(one ? [] : [[0, 'xvalve', 'X VALVE', T('Bleed cross valve'), { bot: 'OPEN', botCol: WHITE, botOn: (q: number) => q > 0 }] as Pb]),
       [0.12, 'pack2', 'PACK 2', T('Air conditioning pack 2'), {}],
-      [0.2, 'bleed2', 'BLEED 2', T('Engine 2 bleed'), { top: 'FAULT', topOn: () => this.S('bleed2') > 0 && !run(1) && !this.tel?.onGround }],
+      ...(one ? [] : [[0.2, 'bleed2', 'BLEED 2', T('Engine 2 bleed'), { top: 'FAULT', topOn: () => this.S('bleed2') > 0 && !run(1) && !this.tel?.onGround }] as Pb]),
     ]);
     sec(F, -0.025, 'EXTERIOR LIGHTS');
     const ext: [string, string, string][] = [['lt.nav', 'NAV', 'Navigation lights'], ['lt.beacon', 'BEACON', 'Beacon'], ['lt.strobe', 'STROBE', 'Strobe lights'], ['lt.landL', 'LAND L', 'Left landing light'], ['lt.landR', 'LAND R', 'Right landing light'], ['lt.taxi', 'TAXI & TO', 'Taxi and take-off lights'], ['lt.logo', 'LOGO', 'Logo lights'], ['lt.wing', 'WING', 'Wing inspection lights']];
@@ -423,7 +447,7 @@ export class Lokele72 extends Liner {
       this.mcdu(A, x, al / 2 - 0.02 - CDU.h / 2, i);
       this.rms(A, x, al / 2 - 0.04 - CDU.h - 0.05, i);
     }
-    A.text(0, -al / 2 + 0.06, 'LOKELE 72', 0.003, { color: '#c9ccc9', weight: 800, glow: false });
+    A.text(0, -al / 2 + 0.06, this.def.name.toUpperCase(), 0.003, { color: '#c9ccc9', weight: 800, glow: false });
     A.text(0, -al / 2 + 0.04, 'CHECK LIST IN THE SIDE POCKET', 0.0017, { color: '#c9ccc9', glow: false });
   }
   /** Power levers (one thrust setting in the simulation: both move together), condition levers, flaps, trim, brake. */
@@ -431,7 +455,8 @@ export class Lokele72 extends Liner {
     const txt = (x: number, y: number, s: string, sz = 0.0021) => Q.text(x, y, s, sz, { color: LAB });
     const py = -0.02, slot = (x: number, y0: number, y1: number) => Q.rect(x, (y0 + y1) / 2, 0.007, y1 - y0, { fill: '#050505' });
     // Power levers
-    for (const i of [0, 1]) slot(i ? -0.035 : -0.075, py - 0.042, py + 0.04);
+    const one = this.one, px = (i: number) => (one ? -0.055 : i ? -0.035 : -0.075), cx = (i: number) => (one ? 0.048 : i ? 0.065 : 0.03);
+    for (const i of this.es) slot(px(i), py - 0.042, py + 0.04);
     txt(-0.055, 0.17, 'PL', 0.0028);
     [['RAMP', 0.033], ['NOTCH', 0.021], ['FI', -0.019], ['GI', -0.027], ['REV', -0.036]].forEach(([s, y]) => txt(-0.108, py + (y as number), s as string, 0.0017));
     const plGrip = (q: Kit, top: V3) => {
@@ -439,16 +464,16 @@ export class Lokele72 extends Liner {
       q.to('ckBlack').box(top[0], top[1] + 0.012, top[2] - 0.004, 0.04, 0.012, 0.036);
       q.to('ckGrey').box(top[0], top[1] - 0.006, top[2] - 0.018, 0.02, 0.012, 0.006);
     };
-    for (const i of [0, 1]) this.slotLever(Q, i ? -0.035 : -0.075, py, { id: 'pl' + (i + 1), label: T('Power lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.plPos(), set: (v) => this.plSet(v), step: (d) => this.plStep(d), text: (v) => this.plText(v), len: 0.17, a0: -0.55, a1: 0.5, depth: 0.06, grip: plGrip, r: 0.03, rate: 10 });
+    for (const i of this.es) this.slotLever(Q, px(i), py, { id: 'pl' + (i + 1), label: one ? T('Power lever') : T('Power lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.plPos(), set: (v) => this.plSet(v), step: (d) => this.plStep(d), text: (v) => this.plText(v), len: 0.17, a0: -0.55, a1: 0.5, depth: 0.06, grip: plGrip, r: 0.03, rate: 10 });
     // Condition levers
-    for (const i of [0, 1]) slot(i ? 0.065 : 0.03, py - 0.03, py + 0.03);
+    for (const i of this.es) slot(cx(i), py - 0.03, py + 0.03);
     txt(0.048, 0.17, 'CL', 0.0028);
     [['100 OVRD', 0.024], ['AUTO', 0.008], ['FTR', -0.008], ['FUEL SO', -0.024]].forEach(([s, y]) => txt(0.098, py + (y as number), s as string, 0.0015));
     const clGrip = (q: Kit, top: V3) => {
       q.to('ckKnob').box(top[0], top[1] - 0.008, top[2], 0.026, 0.022, 0.022);
       q.to('ckWhite').box(top[0], top[1] + 0.0035, top[2], 0.02, 0.002, 0.016);
     };
-    for (const i of [0, 1]) this.slotLever(Q, i ? 0.065 : 0.03, py, { id: 'cl' + (i + 1), label: T('Condition lever {0}', i + 1), stops: 4, ...this.sw('cl' + (i + 1)), text: (v) => ['FUEL SO', 'FEATHER', 'AUTO', '100 OVRD'][v] ?? '', len: 0.14, a0: -0.45, a1: 0.45, depth: 0.05, grip: clGrip, r: 0.025, rate: 8 });
+    for (const i of this.es) this.slotLever(Q, cx(i), py, { id: 'cl' + (i + 1), label: T('Condition lever {0}', i + 1), stops: 4, ...this.sw('cl' + (i + 1)), text: (v) => ['FUEL SO', 'FEATHER', 'AUTO', '100 OVRD'][v] ?? '', len: 0.14, a0: -0.45, a1: 0.45, depth: 0.05, grip: clGrip, r: 0.025, rate: 8 });
     // Flap lever: 0, 15, 30
     slot(0.135, py - 0.025, py + 0.025);
     txt(0.135, 0.17, 'FLAPS', 0.0026);
