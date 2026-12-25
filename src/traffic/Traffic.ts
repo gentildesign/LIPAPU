@@ -119,7 +119,9 @@ export class Traffic {
   }
 
   private spawn(px: number, pz: number, near: number) {
-    const { rng, net } = this, a = rng.next() * 6.283, d = near + rng.next() * (this.radius - near), q = net.nearest(px + Math.sin(a) * d, pz + Math.cos(a) * d, 60, (r) => r.cls <= 5 && !r.tunnel && r.length > 25);
+    const { rng, net } = this, a = rng.next() * 6.283, d = near + rng.next() * (this.radius - near), X = px + Math.sin(a) * d, Z = pz + Math.cos(a) * d;
+    // The boulevards carry most of the traffic: six tries out of seven look for one before settling for a small street
+    const ok = (r: Road) => r.cls <= 5 && !r.tunnel && r.length > 25, q = (rng.next() < 0.86 ? net.nearest(X, Z, this.radius * 0.5, (r) => r.cls <= 2 && ok(r)) : null) ?? net.nearest(X, Z, 60, ok);
     if (!q) return;
     const r = q.road, main = r.cls <= 3;
     if (!main && rng.next() < 0.62) return;
@@ -196,7 +198,7 @@ export class Traffic {
       const c = cars[i], d = Math.hypot(c.x - px, c.z - pz);
       if (d > this.radius * 1.2 || !active || (c.wait > 28 && d > 90) || (c.hit > 14 && d > 45) || c.hit > 45) { this.drop(c); cars[i] = cars[cars.length - 1]; cars.pop(); }
     }
-    if (active) for (let i = 0; i < 4 && cars.length < this.target; i++) this.spawn(px, pz, this.t < 2 ? 26 : 170);
+    if (active) for (let i = 0; i < 4 && cars.length < this.target; i++) this.spawn(px, pz, this.t < 2 ? 26 : Math.min(170, this.radius * 0.72));
     this.grid.clear();
     for (const c of cars) { const k = this.key(c.x, c.z); const a = this.grid.get(k); if (a) a.push(c); else this.grid.set(k, [c]); }
 

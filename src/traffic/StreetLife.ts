@@ -8,7 +8,7 @@ import { Signals } from './Signals';
 import { Traffic } from './Traffic';
 
 /** Metres above the ground where the streets, the careful traffic, then the walkers stop being worth drawing. */
-const CARS = 1100, SMART = 140, WALK = 95, R = 300;
+const CARS = 1100, SMART = 110, WALK = 95, R = 210;
 
 /** Cars, motorcycles, traffic lights and people that bring the streets below a low aircraft to life. */
 export class StreetLife {
@@ -27,7 +27,7 @@ export class StreetLife {
     if (!net || this.traffic) return;
     const H = (x: number, z: number) => w.height(x, z), left = w.id === 'nairobi';
     if (w.id === 'kinshasa') this.signals = new Signals(scene, mats, net, w.signals, H);
-    this.traffic = new Traffic(scene, mats, net, H, this.signals, null, Math.round(q.traffic * 1.5), R);
+    this.traffic = new Traffic(scene, mats, net, H, this.signals, null, Math.round(q.traffic * 2.6), R);
     this.traffic.style(w.id === 'kinshasa' || w.id === 'mbujimayi' || w.id === 'matadi', left);
     this.flow = new Flow(scene, mats, w, q.flow, q.flowReach, q.folk, left ? -1 : 1);
     this.peds = new Pedestrians(net, H, q.pedestrians, 150);
