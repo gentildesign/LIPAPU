@@ -21,7 +21,12 @@ export class Scatter {
   /** Grass tufts in 64 m sub-cells, so that only those around the camera are drawn. */
   readonly grass: InstancePool;
   private done = new Map<number, true>();
-  private occ = new Uint8Array(N * N);
+  /** Occupancy of the cell being filled. */
+  private occ: Uint8Array = new Uint8Array(N * N);
+  /** Cells waiting for their plants: filling one takes several milliseconds, so it is spread over the frames. */
+  private jobs = new Map<number, Generator<void>>();
+  /** Open ground of each filled cell, kept to grow the grass when the camera comes close to it. */
+  private fields = new Map<number, { x0: number; z0: number; occ: Uint8Array; left: number }>();
   /** Trees per hectare at a point, 0..1 multiplier. */
   density: (x: number, z: number) => number = () => 1;
   avoid: ((x: number, z: number) => boolean) | null = null;
@@ -86,13 +91,41 @@ export class Scatter {
   cell(ci: number, cj: number, buildings: BuildingRec[] | null) {
     const key = (ci + 2048) * 8192 + cj + 2048;
     if (!buildings) {
+      this.jobs.delete(key);
+      this.fields.delete(key);
       if (this.done.delete(key)) { for (const k of [...TREES, 'stall', 'umbrella', 'pole'] as const) this.pools[k].remove(key); for (let q = 0; q < 16; q++) this.grass.remove(key * 16 + q); }
       return;
     }
     if (this.done.has(key)) return;
     this.done.set(key, true);
+    this.jobs.set(key, this.fill(key, ci, cj, buildings));
+  }
+  /** Plants what is waiting, for at most `ms` milliseconds. */
+  work(x: number, z: number, agl: number, ms: number) {
+    const end = performance.now() + ms;
+    for (const [key, g] of this.jobs) {
+      for (;;) { if (g.next().done) { this.jobs.delete(key); break; } if (performance.now() > end) return; }
+      if (performance.now() > end) return;
+    }
+    // Grass is drawn within 140 m only: it is sown just ahead of the camera
+    if (agl > 220 || this.climate === 'temperate') return;
+    for (const [key, f] of this.fields) {
+      if (!f.left || Math.abs(f.x0 + CELL / 2 - x) > CELL / 2 + 230 || Math.abs(f.z0 + CELL / 2 - z) > CELL / 2 + 230) continue;
+      for (let q = 0; q < 16; q++) {
+        if (!(f.left & (1 << q)) || Math.hypot(f.x0 + ((q % 4) + 0.5) * 64 - x, f.z0 + (Math.floor(q / 4) + 0.5) * 64 - z) > 230) continue;
+        f.left &= ~(1 << q);
+        this.grassPatch(key, f.x0, f.z0, q, f.occ);
+        if (performance.now() > end) return;
+      }
+    }
+  }
+  get idle() {
+    return this.jobs.size === 0;
+  }
+  private *fill(key: number, ci: number, cj: number, buildings: BuildingRec[]): Generator<void> {
+    const occ = new Uint8Array(N * N);
     const x0 = ci * CELL, z0 = cj * CELL, cx = x0 + CELL / 2, cz = z0 + CELL / 2;
-    this.occ.fill(0);
+    this.occ = occ;
     this.roads?.forSegments(cx, cz, CELL / 2 + 10, (r, k) => {
       if (r.tunnel) return;
       const ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k * 2 + 2], bz = r.p[k * 2 + 3], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 3) || 1;
@@ -102,14 +135,15 @@ export class Scatter {
       const ca = Math.cos(b.ang), sa = Math.sin(b.ang), nu = Math.ceil(b.w / 4), nv = Math.ceil(b.d / 4);
       for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - 0.5) * b.w, v = (j / nv - 0.5) * b.d; this.stamp(x0, z0, b.x + u * ca - v * sa, b.z + u * sa + v * ca, 1.6, 1); }
     }
+    yield;
     const L: Record<string, MatrixList> = { stall: new MatrixList(), umbrella: new MatrixList(), pole: new MatrixList() };
     for (const k of TREES) L[k] = new MatrixList();
     const mix = TREE_MIX[this.climate], has = (k: TreeName) => mix.some(([n]) => n === k);
     const S = 9, M = Math.floor(CELL / S);
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    for (let j = 0; j < M; j++) { if (j % 7 === 6) yield; for (let i = 0; i < M; i++) {
       const gi = ci * M + i, gj = cj * M + j, h = hash2(gi, gj, 1), x = x0 + (i + 0.15 + hash2(gi, gj, 2) * 0.7) * S, z = z0 + (j + 0.15 + hash2(gi, gj, 3) * 0.7) * S;
       const oi = Math.min(N - 1, Math.floor((x - x0) / G)), oj = Math.min(N - 1, Math.floor((z - z0) / G));
-      if (this.occ[oj * N + oi]) continue;
+      if (occ[oj * N + oi]) continue;
       const den = this.density(x, z) * (0.25 + noise2(x * 0.011, z * 0.011, 5) * 1.4);
       if (h > den * 0.30) { if (h > 0.93 && den > 0.05 && !this.avoid?.(x, z)) L.bush.add(x, this.height(x, z), z, h * 90, 0.7 + hash2(gi, gj, 6)); continue; }
       if (this.avoid?.(x, z)) continue;
@@ -120,11 +154,12 @@ export class Scatter {
       for (const [n, p] of mix) { acc += p; if (t < acc) { k = n; break; } }
       // Bananas grow in the yards beside houses, flame trees line the streets
       let nearB = false, nearR = false;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = this.occ[Math.min(N - 1, Math.max(0, oj + dj)) * N + Math.min(N - 1, Math.max(0, oi + di))]; nearB ||= v === 1; nearR ||= v === 2; }
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = occ[Math.min(N - 1, Math.max(0, oj + dj)) * N + Math.min(N - 1, Math.max(0, oi + di))]; nearB ||= v === 1; nearR ||= v === 2; }
       if (nearB && u < 0.4 && has('banana')) k = 'banana';
       else if (nearR && u > 0.86 && has('flame')) k = 'flame';
       L[k].add(x, y, z, t * 97, k === 'shade' ? s * 0.85 : k === 'banana' ? 0.75 + s * 0.35 : s, k === 'banana' ? 0.75 + s * 0.35 : s);
-    }
+    } }
+    yield;
     // Vendors along busy streets and dense stalls around markets; wooden power poles on side streets
     if (this.climate !== 'temperate') this.roads?.forSegments(cx, cz, CELL / 2, (r, k) => {
       if (r.tunnel || r.e || r.cls === 0 || r.cls > 5) return;
@@ -137,35 +172,34 @@ export class Scatter {
         for (const m of this.markets) if (Math.hypot(m.x - x, m.z - z) < m.r + 140) p = 0.62;
         if (hash2(r.id, v, 2) > p || this.avoid?.(x, z)) continue;
         const oi = Math.floor((x - x0) / G), oj = Math.floor((z - z0) / G);
-        if (this.occ[oj * N + oi] === 1) continue;
+        if (occ[oj * N + oi] === 1) continue;
         L[hash2(r.id, v, 3) < 0.6 ? 'stall' : 'umbrella'].add(x, this.height(x, z) + (r.cls <= 3 && r.paved ? 0.12 : 0), z, Math.atan2(-hz * side, hx * side));
       }
     });
+    yield;
     for (const k in L) this.pools[k as PropKind].set(key, cx, cz, L[k].done());
-    if (this.climate !== 'temperate') this.grassCell(key, x0, z0);
+    if (this.climate !== 'temperate') this.fields.set(key, { x0, z0, occ, left: 0xffff });
   }
 
   /** Grass in patches on open ground: yards, verges, wasteland, airfield margins. Never on roads or under buildings. */
-  private grassCell(key: number, x0: number, z0: number) {
+  private grassPatch(key: number, x0: number, z0: number, q: number, occ: Uint8Array) {
     const Q = 64, S = 2.2, M = Math.floor(Q / S);
-    for (let q = 0; q < 16; q++) {
-      const qx = x0 + (q % 4) * Q, qz = z0 + Math.floor(q / 4) * Q, L = new MatrixList(), den = this.density(qx + Q / 2, qz + Q / 2) * 0.25;
-      // The avoidance test is costly: run it per tuft only where a coarse look finds something to avoid
-      let check = false;
-      for (let v = 0; v <= 4 && !check; v++) for (let u = 0; u <= 4 && !check; u++) check = !!this.avoid?.(qx + u * 16, qz + v * 16);
-      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-        const gi = Math.round(qx / S) + i, gj = Math.round(qz / S) + j, x = qx + (i + hash2(gi, gj, 21)) * S, z = qz + (j + hash2(gi, gj, 22)) * S;
-        const oi = Math.min(N - 1, Math.floor((x - x0) / G)), oj = Math.min(N - 1, Math.floor((z - z0) / G));
-        if (this.occ[oj * N + oi]) continue;
-        const p = noise2(x * 0.045, z * 0.045, 23) * 1.5 - 0.45 + den;
-        if (hash2(gi, gj, 24) > p || (check && this.avoid?.(x, z))) continue;
-        const y = this.height(x, z);
-        if (y < 0.8) continue;
-        const s = 0.55 + hash2(gi, gj, 25) * 0.5;
-        L.add(x, y - 0.05, z, hash2(gi, gj, 26) * 6.28, s, s * (0.7 + hash2(gi, gj, 27) * 0.7));
-      }
-      this.grass.set(key * 16 + q, qx + Q / 2, qz + Q / 2, L.done());
+    const qx = x0 + (q % 4) * Q, qz = z0 + Math.floor(q / 4) * Q, L = new MatrixList(), den = this.density(qx + Q / 2, qz + Q / 2) * 0.25;
+    // The avoidance test is costly: run it per tuft only where a coarse look finds something to avoid
+    let check = false;
+    for (let v = 0; v <= 4 && !check; v++) for (let u = 0; u <= 4 && !check; u++) check = !!this.avoid?.(qx + u * 16, qz + v * 16);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const gi = Math.round(qx / S) + i, gj = Math.round(qz / S) + j, x = qx + (i + hash2(gi, gj, 21)) * S, z = qz + (j + hash2(gi, gj, 22)) * S;
+      const oi = Math.min(N - 1, Math.floor((x - x0) / G)), oj = Math.min(N - 1, Math.floor((z - z0) / G));
+      if (occ[oj * N + oi]) continue;
+      const p = noise2(x * 0.045, z * 0.045, 23) * 1.5 - 0.45 + den;
+      if (hash2(gi, gj, 24) > p || (check && this.avoid?.(x, z))) continue;
+      const y = this.height(x, z);
+      if (y < 0.8) continue;
+      const s = 0.55 + hash2(gi, gj, 25) * 0.5;
+      L.add(x, y - 0.05, z, hash2(gi, gj, 26) * 6.28, s, s * (0.7 + hash2(gi, gj, 27) * 0.7));
     }
+    this.grass.set(key * 16 + q, qx + Q / 2, qz + Q / 2, L.done());
   }
 
   private empties = new Map<number, [number, number]>();

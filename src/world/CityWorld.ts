@@ -14,7 +14,7 @@ import { decodeHeights, gridHeight, TerrainMesh, type HeightGrid } from './Terra
 import { RoadNetwork } from './RoadNetwork';
 import { RoadField } from './RoadField';
 import { BuildingField, packedSource } from './Buildings';
-import { quarterOf } from './cityStyles';
+import { quarterOf, type Quarter } from './cityStyles';
 import { createSignTexture } from './signs';
 import { Scatter } from './Scatter';
 import { createWater } from './Water';
@@ -174,7 +174,7 @@ export class CityWorld implements World {
     this.roadField.posters = id === 'kinshasa';
     this.roadField.skip = (r, x, z) => (r.cls >= 3 && this.inPark(x, z, -4) && !r.e) || (r.cls >= 4 && onField(x, z));
     this.scatter = new Scatter(scene, mats, q.treeDistance, roads, height, id === 'paris' ? 'temperate' : id === 'addis' || id === 'nairobi' ? 'highland' : 'tropical');
-    this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : quarterOf(id, this.district(x, z)).green);
+    this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : this.quarter(x, z).green);
     // Footprints of the hand-made models, wings included
     const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0, rot = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n - ox, lz = dx * n + dz * c - oz, cr = Math.cos(rot), nr = Math.sin(rot); return Math.abs(lx * cr - lz * nr) < w / 2 + m && Math.abs(lx * nr + lz * cr) < d / 2 + m; });
     const kept = (s: Site & { x: number; z: number }, x: number, z: number) => !!s.keep && s.keep.some(([kx, kz, kr]) => (s.x + kx - x) ** 2 + (s.z + kz - z) ** 2 < kr * kr);
@@ -202,7 +202,7 @@ export class CityWorld implements World {
       // Largest first: that is what stays when distant squares are thinned out
       return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
-    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => quarterOf(id, this.district(x, z)), q.level === 'low' ? 0.7 : q.level === 'medium' ? 0.85 : 1);
+    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => this.quarter(x, z), q.level === 'low' ? 0.7 : q.level === 'medium' ? 0.85 : 1);
     this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? list : null); };
 
     for (const def of this.defs) { const ap = new Airport(scene, mats, def); this.airports.push(ap); this.solids.push(...ap.solids); await breathe(); }
@@ -421,6 +421,15 @@ export class CityWorld implements World {
     return this.dc;
   }
 
+  /** Look of the district, by 32 m squares: thousands of houses ask for it while flying. */
+  private quarters = new Map<number, Quarter>();
+  quarter(x: number, z: number): Quarter {
+    const i = Math.round(x / 32), j = Math.round(z / 32), k = (i + 16384) * 32768 + j + 16384;
+    let q = this.quarters.get(k);
+    if (!q) this.quarters.set(k, (q = quarterOf(this.id, this.district(i * 32, j * 32))));
+    return q;
+  }
+
   /** Too high for street detail, which is then not streamed at all. */
   private high = false;
   update(x: number, z: number, y: number, budget: number) {
@@ -428,14 +437,17 @@ export class CityWorld implements World {
     this.streamImagery(x, z);
     const out = Math.max(Math.abs(x), Math.abs(z)) > HALF + 9000, agl = y - this.height(x, z);
     this.high = agl >= 900 || out;
+    // Roads, houses then plants share the time of the frame; each still moves on a little when the others are busy
+    const t0 = performance.now(), left = () => budget - (performance.now() - t0);
     if (!this.high) this.roadField.update(x, z, budget * 0.5);
-    this.buildings.update(x, z, budget);
+    this.buildings.update(x, z, Math.max(budget * 0.25, left()));
     const off = this.id === 'kinshasa' ? 16 : 32;
     if (agl < 900 && !out) this.scatter.fillEmpty(x, z, (ci, cj) => !(`${Math.floor(ci / 4) + off}_${Math.floor(cj / 4) + off}` in this.meta.tiles) && Math.abs(ci) < 126 && Math.abs(cj) < 126);
+    this.scatter.work(x, z, agl, Math.max(budget * 0.1, left()));
     this.scatter.update(x, z, agl);
   }
   settled() {
-    return (this.high || this.roadField.ready) && this.buildings.loadedOnce;
+    return (this.high || this.roadField.ready) && this.buildings.loadedOnce && this.scatter.idle;
   }
 
   dispose() {

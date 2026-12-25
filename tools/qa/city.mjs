@@ -62,8 +62,8 @@ if (process.argv[1]?.endsWith('city.mjs')) {
       for (const v of VIEWS[id].slice(from, (to ?? from) + 1)) {
         const ok = await page.evaluate((v) => { const S = window.__SIM__, at = v[0][0] === '@' ? v[0].slice(1).split(',').map(Number) : null, xz = v[0][0] === '#' ? v[0].slice(1).split(',').map(Number) : null, m = xz ? { x: xz[0], z: xz[1] } : at ? { x: (at[1] - 15.33) * 111319.5 * Math.cos((4.345 * Math.PI) / 180), z: (at[0] + 4.345) * 110574 } : S.world.landmarks.find((l) => l.id === v[0]) ?? (S.world[v[0]]?.x ? S.world[v[0]] : null); if (!m) return S.world.landmarks.map((l) => l.id).join(' '); const a = (v[2] * Math.PI) / 180, g = Math.max(0, S.earth.ground(m.x, m.z)), c = S.cam; c.x = m.x + Math.sin(a) * v[1]; c.z = m.z + Math.cos(a) * v[1]; c.y = Math.max(g + v[3], S.earth.ground(c.x, c.z) + 12); c.h = a + Math.PI; c.p = Math.atan2(c.y - g - v[4], v[1]); c.fov = 0.85; return ''; }, v);
         if (ok) { bad.push(`${id}: no ${v[0]} in ${ok}`); continue; }
-        await sleep(400);
-        await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: 12000 }).catch(() => 0);
+        // Slow software rendering leaves the city little time to build itself: do it here, between two images
+        await page.evaluate(async () => { const { world, camera } = window.__SIM__, c = (camera ?? world.scene.activeCamera).globalPosition; for (let t = performance.now(), calm = 0; performance.now() - t < 14000 && calm < 6; ) { world.update(c.x, c.z, c.y, 60); calm = world.settled() ? calm + 1 : 0; await new Promise((r) => setTimeout(r, 15)); } });
         await sleep(+(process.env.WAIT ?? 900));
         done[key].push(await page.screenshot({ type: 'jpeg', quality: 88 }));
       }
