@@ -4,6 +4,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { open, OUT, sleep } from './browser.mjs';
 export const VIEWS = {
+  // Kintambo-Magasin, near and further away
+  magasin: [['#-8007,1245', 75, 200, 30, 3], ['#-8007,1245', 220, 20, 80, 3]],
   // Streets seen from a low aircraft: avenues, jams, stops, squares
   trafic: [['@-4.34145,15.31400', 60, 150, 26, 2], ['@-4.36520,15.34180', 170, 60, 45, 3], ['@-4.30705,15.29530', 130, 120, 40, 2], ['@-4.30140,15.31750', 120, 200, 40, 6], ['@-4.36700,15.34550', 45, 150, 22, 2], ['@-4.32790,15.26690', 90, 160, 30, 2]],
   ronds: [['@-4.38985,15.31480', 90, 200, 34, 4], ['@-4.34807,15.30670', 90, 150, 28, 4], ['@-4.31859,15.33229', 80, 60, 26, 4], ['@-4.36724,15.32049', 70, 330, 24, 4], ['@-4.39560,15.38830', 90, 300, 14, 3], ['@-4.33370,15.25850', 150, 200, 45, 4]],
@@ -56,7 +58,7 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (key) => {
     // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
-    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['etatA', 'etatB', 'etatC', 'etatD', 'etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'rp3', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['magasin', 'etatA', 'etatB', 'etatC', 'etatD', 'etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'rp3', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[key] = [];
     try {
       for (let k = 0; !(await page.evaluate(() => !!window.__SIM__?.world)); k++) { const e = bad.find((b) => b.startsWith(id + ': [boot]')); if (e || k > 150) throw new Error(e ? 'the city did not load' : 'no answer after 60 s'); await sleep(400); }
