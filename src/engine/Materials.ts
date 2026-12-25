@@ -148,6 +148,14 @@ export class Materials {
         surface: `{
           float dist = length(vPositionW - vEyePosition.xyz);
           vec2 w = vPositionW.xz;
+          // The ground pictures hold painted trees and shadows, right for the far city; close by the real trees stand there, so the dark spots give way to the average of the 32 m around
+          #ifdef ALBEDO
+          if (tP.w > 0.5 && dist < 1700.0) {
+            float span = length(fwidth(w))/max(length(fwidth(vAlbedoUV)), 1e-9), lod = log2(max(float(textureSize(albedoSampler,0).x)*32.0/span, 1.0));
+            vec3 avg = toLin(textureLod(albedoSampler, vAlbedoUV, lod).rgb); float la = dot(avg,vec3(0.3,0.55,0.15)), lp = dot(surfaceAlbedo,vec3(0.3,0.55,0.15));
+            surfaceAlbedo = mix(surfaceAlbedo, avg, smoothstep(0.0,0.30,(la-lp)/max(la,0.002))*(1.0-smoothstep(500.0,1700.0,dist))*0.9);
+          }
+          #endif
           float green = clamp((surfaceAlbedo.g - surfaceAlbedo.r*0.94)*16.0+0.35, 0.0, 1.0);
           float k = 1.0 - smoothstep(60.0, 420.0, dist);
           float k2 = 1.0 - smoothstep(400.0, 2600.0, dist);
@@ -178,7 +186,8 @@ export class Materials {
           // Bare town ground is never one colour: red laterite shows through the sand, and grass takes the corners nobody walks on
           float bare = (1.0-green)*tP.w*mix(0.22,1.0,k2); float m0 = sn2(w*0.0065+11.0), m1 = sn2(w*0.031+3.0), m2 = mix(0.5, sn2(w*0.17), k2);
           surfaceAlbedo = mix(surfaceAlbedo, surfaceAlbedo*vec3(1.06,0.80,0.58), bare*smoothstep(0.34,0.78,m0*0.55+m1*0.3+m2*0.15)*0.8);
-          surfaceAlbedo = mix(surfaceAlbedo, vec3(0.085,0.112,0.036)*d, bare*smoothstep(0.50,0.74,sn2(w*0.012+31.0)*0.40+m1*0.25+m2*0.35)*0.62);
+          // Grass keeps the brightness of the place, or open parks look like camouflage
+          surfaceAlbedo = mix(surfaceAlbedo, mix(vec3(0.085,0.112,0.036)*d, surfaceAlbedo*vec3(0.76,1.0,0.50), 0.65), bare*smoothstep(0.46,0.84,sn2(w*0.012+31.0)*0.40+m1*0.25+m2*0.35)*0.62);
           surfaceAlbedo = mix(surfaceAlbedo, rc, rk);
           surfaceAlbedo *= mix(1.0, 0.62, tP.x);
           gEmis = surfaceAlbedo*vec3(1.0,0.70,0.42)*tP.y*tP.z*0.05;
