@@ -130,7 +130,7 @@ export class AircraftSession extends Session {
     const to = airportBy(cfg.to);
     this.to = this.from && to !== this.from ? to : null;
     if (this.to) {
-      this.route = buildRoute(this.from!, this.to);
+      this.route = buildRoute(this.from!, this.to, undefined, s.range);
       this.track = new RouteTracker(this.route);
       if (spot) this.track.locate(spot);
       earth.destination = this.to.world;

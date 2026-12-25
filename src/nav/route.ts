@@ -43,13 +43,21 @@ const VIA: Record<string, LatLon[]> = {
   'LF>FZ': [{ lat: 5.4, lon: -4 }, { lat: 0.6, lon: 9.6 }],
 };
 const WEST = ['FZAA', 'FZAB', 'FCBB'], area = (i: string) => (WEST.includes(i) ? 'FZ' : i.slice(0, 2));
+const length = (l: LatLon[]) => l.reduce((s, q, i) => (i ? s + gcKm(l[i - 1], q) : 0), 0) * 1.015;
+/** An aircraft that cannot go the long way round (`reach` km) takes the direct line. */
+function stopsOf(a: AirportInfo, b: AirportInfo, reach: number): LatLon[] {
+  const via = VIA[`${area(a.icao)}>${area(b.icao)}`], l = [a, ...(via ?? []), b];
+  return via && length(l) > reach ? [a, b] : l;
+}
+/** Distance really flown between two airports, detours included. */
+export const routeKm = (a: AirportInfo, b: AirportInfo, reach = Infinity) => length(stopsOf(a, b, reach));
 
 /**
  * Route between two airports: the great circle, bent slightly so that it passes over real radio beacons, as airways do.
  * Where no beacon stands within reach, a coordinate fix keeps the line on the great circle.
  */
-export function buildRoute(a: AirportInfo, b: AirportInfo, d = ready): Route {
-  const stops: LatLon[] = [a, ...(VIA[`${area(a.icao)}>${area(b.icao)}`] ?? []), b], fixes: Fix[] = [{ id: a.icao, name: a.name, kind: 'dep', lat: a.lat, lon: a.lon }];
+export function buildRoute(a: AirportInfo, b: AirportInfo, d = ready, reach = Infinity): Route {
+  const stops = stopsOf(a, b, reach), fixes: Fix[] = [{ id: a.icao, name: a.name, kind: 'dep', lat: a.lat, lon: a.lon }];
   const km = stops.slice(1).reduce((s, q, i) => s + gcKm(stops[i], q), 0), step = clamp(km / 4, 170, 620);
   let last: LatLon = a;
   for (let l = 1; l < stops.length; l++) {

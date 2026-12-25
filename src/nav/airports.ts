@@ -1,3 +1,4 @@
+import { routeKm } from './route';
 import { lang, T } from '@/core/i18n';
 import type { CityId } from '@/core/types';
 import { tripFuel, type AircraftSpec } from '@/vehicles/catalog';
@@ -60,7 +61,7 @@ export function flightProblem(s: AircraftSpec, from: AirportInfo | null, to: Air
   if (from) { const p = runwayProblem(s, from); if (p) return `${from.name} : ${p}`; }
   if (to && to !== from) { const p = runwayProblem(s, to); if (p) return `${to.name} : ${p}`; }
   if (from && to) {
-    const km = kmBetween(from, to), f = tripFuel(s, km);
+    const km = routeKm(from, to, s.range), f = tripFuel(s, km);
     if (km > s.range || f.trip + f.reserve * 0.6 > s.tank) return T('Out of range: {0} km for {1} km possible', Math.round(km), Math.round(s.range));
   }
   return null;

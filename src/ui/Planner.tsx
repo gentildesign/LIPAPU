@@ -34,9 +34,9 @@ export function useNav() {
   useEffect(() => { prepareChart(); if (!ok) void loadNav().then(() => set(true)).catch(() => undefined); }, [ok]);
   return ok;
 }
-export function useRoute(a: AirportInfo | null, b: AirportInfo | null): Route | null {
+export function useRoute(a: AirportInfo | null, b: AirportInfo | null, reach?: number): Route | null {
   const ok = useNav();
-  return useMemo(() => (ok && a && b && a !== b ? buildRoute(a, b) : null), [ok, a, b]);
+  return useMemo(() => (ok && a && b && a !== b ? buildRoute(a, b, undefined, reach) : null), [ok, a, b, reach]);
 }
 
 /** The planning chart: drag to move, wheel or two fingers to zoom, a click on an airport chooses it. */
@@ -126,7 +126,7 @@ export function useAirports(q: string, near: AirportInfo | null) {
 }
 
 export function Planner() {
-  const c = useStore(ui, (s) => s.config), end = useStore(picking, (s) => s.end), from = airportBy(c.from), to = airportBy(c.to), route = useRoute(from, to), def = vehicleById(c.vehicleId), sp = def.spec, xp = useStore(save, (s) => s.xp), [step, setStep] = useState(0);
+  const c = useStore(ui, (s) => s.config), end = useStore(picking, (s) => s.end), from = airportBy(c.from), to = airportBy(c.to), def = vehicleById(c.vehicleId), route = useRoute(from, to, def.spec.range), sp = def.spec, xp = useStore(save, (s) => s.xp), [step, setStep] = useState(0);
   const fleet = useMemo(() => VEHICLES.filter((v) => isUnlocked(v.id)), [xp]);
   useEffect(() => { if (isFiction(ui.get().config.world)) configure({ from: 'FZAA' }); return () => picking.set({ end: null }); }, []);
   const barred = useMemo(() => (a: AirportInfo) => !!runwayProblem(sp, a), [sp]);

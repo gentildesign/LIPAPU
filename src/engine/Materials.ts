@@ -162,7 +162,11 @@ export class Materials {
           vec3 rc = toLin(texture2D(dRock, vec2(w.x+w.y, vPositionW.y)*0.022).rgb);
           vec3 rf = toLin(texture2D(dRock, vec2(w.x*0.8-w.y*0.6, vPositionW.y*1.7+w.x*0.21)*0.0023).rgb)*(0.72+0.56*sn2(w*0.0046));
           rc = mix(rc, rf, smoothstep(250.0, 1700.0, dist))*1.15; // larger strata far away, so that no tiling shows
-          surfaceAlbedo = mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))), surfaceAlbedo, mix(1.0,0.82,green)); surfaceAlbedo *= d;
+          surfaceAlbedo = mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))), surfaceAlbedo, mix(1.0,0.82,green));
+          // The satellite smears white slabs and dark shade over the plots around the houses: close by, the ground returns to an even earth tone
+          { float L = max(dot(surfaceAlbedo,vec3(0.3,0.55,0.15)), 0.004), pale = smoothstep(0.16,0.42,L); float e = k2*tP.w*0.9;
+            surfaceAlbedo *= mix(1.0, pow(L/0.125, -0.66), e); surfaceAlbedo = mix(surfaceAlbedo, vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15)))*vec3(1.22,0.99,0.70), smoothstep(1.7,3.2,surfaceAlbedo.r/max(surfaceAlbedo.g,0.004))*e*0.7); surfaceAlbedo = mix(surfaceAlbedo, vec3(0.30,0.245,0.175)*(0.72+0.56*sn2(w*0.09+5.0)), pale*e*0.7); }
+          surfaceAlbedo *= d;
           // Gusts running over grass: bent blades show their paler side in bands that travel downwind
           { float ws = length(fW.yz); vec2 dd = ws > 0.05 ? fW.yz/ws : vec2(0.8,0.6);
             float band = 0.5+0.5*sin(dot(w, dd)*0.075 - fW.x*(0.9+ws*0.16) + sn2(w*0.013)*5.0), gust = sn2(w*0.0045 - dd*fW.x*(0.02+ws*0.004));
@@ -271,6 +275,9 @@ export class Materials {
           float lod = smoothstep(1.4, 0.35, max(fw.x,fw.y));
           if (st >= 19.5) { // ---- roofs
             float r = st-20.;
+            // Sun and dust take the colour out of sheet and tiles, in patches: no roof keeps its paint
+            { float tl = dot(tint,vec3(0.3,0.59,0.11)), wear = 0.34+0.34*smoothstep(0.3,0.75,sn2(q*0.23+seed*61.)*0.6+sn2(q*0.9+seed*23.)*0.4)*(0.6+0.8*fract(seed*29.7));
+              tint = mix(tint, (vec3(tl)*0.75+0.035)*vec3(1.12,1.0,0.86), wear); }
             if (r < 0.5 || abs(r-5.)<0.5 || abs(r-7.)<0.5 || abs(r-6.)<0.5) {
               vec3 t = toLin(texture2D(bIron, q*0.22).rgb); float l = dot(t,vec3(0.33))/0.16;
               float big = step(4.5,r)*step(r,5.5); vec2 sh = floor(vec2(q.x/0.9,q.y/2.7)+seed*37.); float age = sh21(sh); float rust = smoothstep(0.44,0.80, sn2(vec2(q.x*0.75,q.y*0.11)+seed*91.)*0.5+sn2(vec2(q.x*2.9,q.y*0.4)+seed*13.)*0.2+age*0.3)*(1.-0.6*big);

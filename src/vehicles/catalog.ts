@@ -161,10 +161,11 @@ export const CLASS_LABEL: Record<AircraftClass, string> = {
 };
 export const CLASS_ORDER: AircraftClass[] = ['light', 'turboprop', 'business', 'regional', 'narrow', 'wide', 'cargo', 'fighter'];
 
-/** Fuel burnt per kilometre in cruise, from the drag of the aircraft at its cruise altitude. */
+/** Fuel burnt per kilometre in cruise, from the drag of the aircraft at its cruise altitude (see AircraftSim.flow). */
 export function burnPerKm(s: AircraftSpec, mass = s.mass): number {
   const rho = 1.225 * Math.exp(-s.cruiseAlt / 9200), q = 0.5 * rho * s.cruise ** 2, cl = (mass * 9.81) / (q * s.area), drag = q * s.area * (s.cd0 + 0.0012 + s.k * cl * cl);
-  return s.power === 'jet' ? (drag * 1.6e-5 * 1000) / s.cruise : (drag * 1000 * (0.3 / 3.6e6)) / 0.84;
+  if (s.power === 'jet') return (drag * 1.6e-5 * 1000) / s.cruise;
+  return ((s.shaft * 0.09 + (0.91 * drag * s.cruise) / 0.84) * (0.3 / 3.6e6) * 1000) / s.cruise;
 }
 /** Fuel for a trip: cruise, climb allowance, 45 minutes of reserve. */
 export function tripFuel(s: AircraftSpec, km: number) {

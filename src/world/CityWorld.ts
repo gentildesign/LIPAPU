@@ -13,7 +13,7 @@ import { loadJson, loadPacked, dataUrl } from './data';
 import { decodeHeights, gridHeight, TerrainMesh, type HeightGrid } from './Terrain';
 import { RoadNetwork } from './RoadNetwork';
 import { RoadField } from './RoadField';
-import { BuildingField, packedSource } from './Buildings';
+import { BuildingField, packedSource, type BuildingRec } from './Buildings';
 import { quarterOf, type Quarter } from './cityStyles';
 import { createSignTexture } from './signs';
 import { Scatter } from './Scatter';
@@ -200,10 +200,20 @@ export class CityWorld implements World {
       const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), shut = closed.filter((g) => touches((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.max(g.x1 - g.x0, g.z1 - g.z0) / 2)), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
       const list = (await load(i, j)).filter((b) => !inIsle(b.x, b.z, 2) && !(b.fictional && (open.some((p) => p(b.x, b.z)) || shut.some((g) => b.x > g.x0 && b.x < g.x1 && b.z > g.z0 && b.z < g.z1 && inPoly(g.p, b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
       // Largest first: that is what stays when distant squares are thinned out
+      big.set(j * src.nx + i, list.filter((b) => Math.hypot(b.w, b.d) > 34));
       return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
+    // Large halls reach into the next squares: no tree may grow through them there either
+    const big = new Map<number, BuildingRec[]>(), reach = (t: number, c: number, list: BuildingRec[]) => {
+      const x = src.x0 + ((t % src.nx) * 4 + (c % 4) + 0.5) * 256, z = src.z0 + (Math.floor(t / src.nx) * 4 + Math.floor(c / 4) + 0.5) * 256, o = [...list];
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const b of big.get(t + v * src.nx + u) ?? []) {
+        const dx = Math.abs(b.x - x), dz = Math.abs(b.z - z), r = Math.hypot(b.w, b.d) / 2 + 128;
+        if ((dx > 128 || dz > 128) && dx < r && dz < r) o.push(b);
+      }
+      return o;
+    };
     this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => this.quarter(x, z), q.level === 'low' ? 0.7 : q.level === 'medium' ? 0.85 : 1);
-    this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? list : null); };
+    this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? reach(t, c, list) : null); };
 
     for (const def of this.defs) { const ap = new Airport(scene, mats, def); this.airports.push(ap); this.solids.push(...ap.solids); await breathe(); }
     await this.buildLandmarks(ctx, breathe);
