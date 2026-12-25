@@ -25,9 +25,10 @@ import { buildEchangeur, PARK_A, PARK_B, parkTrees } from './landmarks/echangeur
 import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
+import { GROUNDS } from './landmarks/institutionsData';
 import { boulevard, lumumba } from './landmarks/boulevard';
 import { islands, rings, type Island } from './landmarks/islands';
-import { citySpots, type Spot } from './spots';
+import { citySpots, type Spot, called } from './spots';
 import { ferrisWheel } from './landmarks/wheel';
 import { MatrixList } from './InstancePool';
 import type { Patch } from './Backdrop';
@@ -127,7 +128,7 @@ export class CityWorld implements World {
     this.signals = meta.signals ?? [];
     this.map = { src: dataUrl(`${id}/overview.webp`), x0: -HALF, z0: -HALF, size: HALF * 2 };
     this.sites = (SITES[id] ?? []).map((s) => ({ ...s, x: this.frame.x(s.lon), z: this.frame.z(s.lat) }));
-    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: l.name, x: l.x, z: l.z })), ...this.sites.filter((s) => s.name).map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: called(l.name), x: l.x, z: l.z })), ...this.sites.filter((s) => s.name).map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
     this.spots = citySpots(id, { landmarks: this.landmarks, marks: (meta.landmarks ?? []).filter((l) => l.id === 'market' || l.id === 'stadium'), stops: meta.stops, places: meta.places });
     // Parked vehicles and gatherings of the landmarks, in world coordinates, then the bus stops of the map
     const place = (s: Site & { x: number; z: number }, x: number, z: number): [number, number] => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); return [s.x + x * c + z * n, s.z - x * n + z * c]; };
@@ -191,11 +192,13 @@ export class CityWorld implements World {
     const replaced = marks.filter((l) => l.id in MONUMENTS || l.id === 'rtnc'), zones = this.defs.flatMap((d) => [...d.terminals, ...d.hangars]);
     // Houseboats and quays that the relief leaves under water
     const afloat = (b: { x: number; z: number; w: number; d: number; ang: number }) => { if (!this.isWater(b.x, b.z)) return false; const c = Math.cos(b.ang), n = Math.sin(b.ang); let wet = 0; for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) if (this.isWater(b.x + u * b.w * c - v * b.d * n, b.z + u * b.w * n + v * b.d * c)) wet++; return wet > 2; };
+    // Parks, camps and campuses: the empty ground on the map is really empty there
+    const closed = (kin ? GROUNDS : []).map((g) => { const p = Array.from({ length: g.length / 2 }, (_, i): [number, number] => [g[2 * i], g[2 * i + 1]]), xs = p.map((q) => q[0]), zs = p.map((q) => q[1]); return { p, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
     src.load = async (i, j) => {
       // Only what touches this square kilometre is worth testing against each of its buildings
       const cx = src.x0 + (i + 0.5) * src.size, cz = src.z0 + (j + 0.5) * src.size, touches = (x: number, z: number, r: number) => Math.abs(x - cx) < src.size / 2 + r + 60 && Math.abs(z - cz) < src.size / 2 + r + 60;
-      const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
-      const list = (await load(i, j)).filter((b) => !inIsle(b.x, b.z, 2) && !(b.fictional && (open.some((p) => p(b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), shut = closed.filter((g) => touches((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.max(g.x1 - g.x0, g.z1 - g.z0) / 2)), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
+      const list = (await load(i, j)).filter((b) => !inIsle(b.x, b.z, 2) && !(b.fictional && (open.some((p) => p(b.x, b.z)) || shut.some((g) => b.x > g.x0 && b.x < g.x1 && b.z > g.z0 && b.z < g.z1 && inPoly(g.p, b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
       // Largest first: that is what stays when distant squares are thinned out
       return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
@@ -305,7 +308,7 @@ export class CityWorld implements World {
     }
     for (const l of (this.meta.landmarks ?? []) as Mark[]) {
       const fn = MONUMENTS[l.id];
-      if (!fn || Math.min(l.w, l.d) < 18 || (l.id === 'market' && l.x > 16000)) continue;
+      if (!fn || Math.min(l.w, l.d) < 18 || (l.id === 'market' && (l.x > 16000 || this.sites.some((s) => s.id === 'zando' && Math.hypot(s.x - l.x, s.z - l.z) < 120)))) continue;
       if (l.id === 'stadium' && Math.hypot(l.x + 2179, l.z - 1628) < 40) continue;
       const kit = new Kit(), gy = this.height(l.x, l.z);
       fn(kit, l.w, l.d);

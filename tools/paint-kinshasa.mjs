@@ -1,6 +1,7 @@
 // Paints every roof, shadow and tree into the ground pictures of Kinshasa, so that the city stays dense and colourful
 // far beyond the houses drawn in 3D. Start from the pictures of tools/build-kinshasa.mjs (git holds them before this
-// step), as painting twice doubles the shadows: node tools/paint-kinshasa.mjs   (PART=0/3 for one third of the pictures, then ALL=1 for the overview)
+// step), as painting twice doubles the shadows: node tools/paint-kinshasa.mjs   (PART=0/3 for one third of the pictures, then ALL=1 for the overview;
+// TILES=2_5,2_4 repaints some of them only)
 // Roofs have the colours of the 3D houses standing on them. Run after tools/fill-kinshasa.mjs.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -20,7 +21,9 @@ if (!process.env.ALL) {
   // District of each 64 m square, enough for colours
   const memo = new Map(), district = (x, z) => { const k = `${Math.floor(x / 64)}_${Math.floor(z / 64)}`; let v = memo.get(k); if (v === undefined) memo.set(k, (v = meta.districts.find((d) => inPoly(d.p, x, z))?.name ?? '')); return v; };
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const jobs = []; for (let i = 0; i < 8; i++) for (let j = 0; j < 7; j++) jobs.push([i, j]);
+  // Parks, camps and campuses have no invented house: see src/world/landmarks/institutionsData.ts
+  const { GROUNDS } = await load('/src/world/landmarks/institutionsData.ts'), closed = GROUNDS.map((g) => Array.from({ length: g.length / 2 }, (_, i) => [g[2 * i], g[2 * i + 1]])), shut = (x, z) => closed.some((p) => inPoly(p, x, z));
+  const only = process.env.TILES?.split(','), jobs = []; for (let i = 0; i < 8; i++) for (let j = 0; j < 7; j++) if (!only || only.includes(`${i}_${j}`)) jobs.push([i, j]);
   let bytes = 0, roofs = 0, trees = 0;
   for (const [i, j] of jobs.filter((_, q) => q % parts === part)) {
     const x0 = X0 + i * GT, z0 = Z0 + j * GT, f = `${DIR}/g/${i}_${j}.webp`;
@@ -37,7 +40,7 @@ if (!process.env.ALL) {
     };
     const mix = (k, r, g, b, a) => { C[k * 3] += (r - C[k * 3]) * a; C[k * 3 + 1] += (g - C[k * 3 + 1]) * a; C[k * 3 + 2] += (b - C[k * 3 + 2]) * a; };
     const list = [];
-    for (let v = -1; v <= 4; v++) for (let u = -1; u <= 4; u++) { const ti = i * 4 + u, tj = j * 4 + v, g = `${DIR}/b/${ti}_${tj}.dat`; if (u < 0 || v < 0 || u > 3 || v > 3 || !fs.existsSync(g)) continue; for (const b of decodeBuildings(raw(g), X0 + ti * 1024, Z0 + tj * 1024, tj * 32 + ti)) list.push(b); }
+    for (let v = -1; v <= 4; v++) for (let u = -1; u <= 4; u++) { const ti = i * 4 + u, tj = j * 4 + v, g = `${DIR}/b/${ti}_${tj}.dat`; if (u < 0 || v < 0 || u > 3 || v > 3 || !fs.existsSync(g)) continue; for (const b of decodeBuildings(raw(g), X0 + ti * 1024, Z0 + tj * 1024, tj * 32 + ti)) if (!(b.fictional && shut(b.x, b.z))) list.push(b); }
     // Soft shade around every house, then the roofs
     for (const b of list) dab(b.x, b.z, b.w / 2 + 1.2 + b.lv * 0.35, b.d / 2 + 1.2 + b.lv * 0.35, b.ang, 1.6, (k, c) => { const s = 1 - c * 0.42; C[k * 3] *= s; C[k * 3 + 1] *= s; C[k * 3 + 2] *= s * 1.02; });
     for (const b of list) {

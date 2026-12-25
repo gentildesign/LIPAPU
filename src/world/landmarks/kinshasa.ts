@@ -81,7 +81,7 @@ type Pose = 'stand' | 'kneel' | 'flag';
  * Bronze statue of a person: feet at (x, y, z), facing `hd` (0 = +z), `s` metres tall when standing. Rounded limbs
  * and a helmet instead of boxes, so the silhouette reads from the street.
  */
-function figure(g: Geo, x: number, y: number, z: number, hd: number, s: number, pose: Pose) {
+export function figure(g: Geo, x: number, y: number, z: number, hd: number, s: number, pose: Pose) {
   const f = s / 1.75, c = Math.cos(hd), n = Math.sin(hd);
   const W = (lx: number, ly: number, lz: number): V3 => P(x + (lx * c + lz * n) * f, y + ly * f, z + (-lx * n + lz * c) * f);
   const limb = (pts: number[][], r: number[]) => g.tube(pts.map(([a, b, d]) => W(a, b, d)), r.map((v) => v * f), 8);

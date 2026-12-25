@@ -24,9 +24,17 @@ const KNOWN: Partial<Record<WorldId, Row[]>> = {
     ['Kintambo-Magasin', -7981, 1250, 'roundabout', 1, 280], ['Ngaba', -1680, -4955, 'roundabout', 1, 240], ['Safricas', -5752, 2413, 'roundabout', 2, 160],
     ['Moulaert', -4237, -333, 'roundabout', 2, 200], ['Super Lemba', 594, -3833, 'roundabout', 2, 200], ['Place du 17 Mai', -2586, -339, 'roundabout', 2, 180],
     ['Rond-point Ezo', -1055, -2459, 'roundabout', 2, 160], ['Afrique Centrale', -1835, 4359, 'roundabout', 2, 150], ['Sentiment', -2022, -8170, 'roundabout', 2, 160],
-    ['Mont Amba', -1813, -7877, 'roundabout', 2, 160], ['Zinnias', 577, -1295, 'roundabout', 3, 130],
+    ['Mont Amba', -1813, -7877, 'roundabout', 2, 160], ['Zinnias', 577, -1295, 'roundabout', 2, 150],
     ['Pont Matete', 2285, -3925, 'bridge', 2, 240], ['Pont N’Djili', 4050, -4685, 'bridge', 2, 220],
-    ['UPN', -8206, -6701, 'stop', 1, 260], ['Royal', -5209, 3397, 'stop', 2, 170], ['Batetela', -5670, 3090, 'stop', 2, 170], ['Zando', -2319, 4165, 'market', 2, 180],
+    ['Rond-point Bongolo', -560, -648, 'roundabout', 1, 190], ['Rond-point Gambela', -2282, 618, 'roundabout', 2, 170], ['Rond-point Victoire', -1808, 464, 'roundabout', 1, 200], ['Kapela', -1290, -160, 'stop', 3, 150],
+    ['Rond-point UPN (IPN)', -8206, -6701, 'roundabout', 1, 280], ['Brikin', -12293, 98, 'roundabout', 1, 220], ['Rond-point Kabambare', 254, 2920, 'roundabout', 2, 170], ['Rond-point Kingabwa', 2243, 1792, 'roundabout', 2, 180],
+    ['Rond-point Papa Ileo', -6830, 3296, 'roundabout', 2, 160], ['Rond-point Désespoir', -2190, -8432, 'roundabout', 2, 150],
+    ['Place de l’Indépendance', -5420, 3833, 'place', 1, 170], ['Place des Évolués', -4903, 4319, 'place', 2, 160], ['Mont Ngaliema', -9080, 1881, 'place', 1, 300], ['Jardin botanique', -2239, 3807, 'place', 2, 190], ['Jardin zoologique', -2600, 3700, 'place', 2, 190],
+    ['Cité du Fleuve', 2443, 1905, 'quarter', 1, 460], ['FIKIN', 865, -2999, 'place', 1, 330], ['Prison de Makala', -4897, -1910, 'place', 2, 220], ['Camp militaire de Limete', 1031, -2605, 'place', 2, 220], ['Cité Verte', -7547, -10004, 'quarter', 2, 520],
+    ['Cité Onatra · Mont-Ngafula', 1687, -11570, 'quarter', 1, 380], ['Avenue Onatra · Masina', 5377, -2675, 'quarter', 2, 260], ['Bralima', -211, 4037, 'place', 2, 230], ['Collège Boboto', -4952, 3971, 'place', 2, 180], ['Lycée Bosangani', -5190, 4090, 'place', 3, 130],
+    ['Institut supérieur des techniques appliquées (ISTA)', 226, 2423, 'place', 2, 190], ['Université pédagogique nationale (UPN)', -7967, -6555, 'place', 2, 260], ['Regideso · Ngaliema', -12666, -2086, 'place', 2, 280], ['Police nationale · Commissariat général', -3399, 1399, 'place', 2, 170],
+    ['Ambassade de France', -6302, 2646, 'place', 3, 90], ['Ambassade d’Allemagne', -6069, 4341, 'place', 3, 90], ['MONUSCO', -1997, 4998, 'place', 2, 130], ['Parquet de Matete', 1740, -5098, 'place', 3, 110], ['Notre-Dame de la Providence', -9859, -318, 'place', 3, 200],
+ ['Royal', -5209, 3397, 'stop', 2, 170], ['Batetela', -5670, 3090, 'stop', 2, 170], ['Zando', -2319, 4165, 'market', 2, 180],
     ['Campus', -2035, -8161, 'stop', 2, 200], ['Delvaux', -7767, -3922, 'quarter', 2, 260], ['Kinsuka Pompe', -11391, 1269, 'stop', 2, 220],
     ['Rond-point Huilerie', -2650, 2309, 'roundabout', 2, 170],
   ],
@@ -44,6 +52,11 @@ export function tidy(raw: string): string {
 }
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^(rond-?point|place|marche|avenue)( de| du| des)?( la| le)? /, '').replace(/[^a-z0-9]/g, '');
 
+const GREAT = new Set(['primature', 'gouvernement', 'etrangeres', 'pjustice', 'bccb', 'hotelville', 'cinquantenaire', 'hgeneral', 'etatmajor']);
+/** Names that everyone in town uses instead of the one on the map. */
+const CALLED: Record<string, string> = { 'Place Echangeur': 'Échangeur de Limete', "Gare de l'Est": 'Gare centrale', Poste: 'Grande Poste' };
+export const called = (name: string) => CALLED[name] ?? name;
+
 interface Source {
   landmarks: { id: string; name: string; x: number; z: number }[];
   marks?: { id: string; name: string; x: number; z: number }[];
@@ -58,7 +71,8 @@ export function citySpots(id: WorldId, src: Source): Spot[] {
     out.push(s);
   };
   for (const [name, x, z, kind, rank, r] of KNOWN[id] ?? []) if (rank === 1) add({ name, x, z, kind, rank, r: r ?? 200 }, 0);
-  for (const l of src.landmarks) add({ name: l.name, x: l.x, z: l.z, kind: 'place', rank: 1, r: 230 }, 40);
+  // Ministries and offices stand close together downtown: only the great ones are named from high up
+  for (const l of src.landmarks) { const minor = l.id.startsWith('i_') && !GREAT.has(l.id.slice(2)); add({ name: l.name, x: l.x, z: l.z, kind: 'place', rank: minor ? 2 : 1, r: minor ? 130 : 230 }, 40); }
   for (const [name, x, z, kind, rank, r] of KNOWN[id] ?? []) if (rank > 1) add({ name, x, z, kind, rank, r: r ?? 200 }, 60);
   for (const l of src.marks ?? []) if (l.name && l.name.length > 6) add({ name: l.name, x: l.x, z: l.z, kind: l.id === 'market' ? 'market' : 'place', rank: 2, r: 170 }, 110);
   if (id === 'kinshasa') for (const p of src.stops ?? []) if (!bay(p.x, p.z)) add({ name: tidy(p.n), x: p.x, z: p.z, kind: 'stop', rank: 3, r: 130 }, 150);

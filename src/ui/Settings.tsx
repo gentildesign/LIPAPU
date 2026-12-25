@@ -111,7 +111,7 @@ function Sound() {
       <Slide k="uiVolume" label={T('Interface and alerts')} />
       <Slide k="musicVolume" label={T('Music')} note={T('Heard in the menus only.')} />
       <hr />
-      <Check k="atcVoice" label={T('Spoken radio')} note={audio.hasVoice ? T('The messages are read by a voice of your computer.') : T('This computer has no voice for the chosen language: messages stay written.')} />
+      <Check k="atcVoice" label={T('Spoken radio')} note={audio.hasVoice ? T('Controllers and crew speak with recorded voices; without a connection, a voice of your device reads the messages.') : T('This computer has no voice for the chosen language: messages stay written.')} />
       <Check k="subtitles" label={T('Radio subtitles')} note={T('Shows what is said on the radio at the bottom of the screen.')} />
       <hr />
       <Check k="muted" label={T('Mute everything')} />

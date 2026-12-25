@@ -61,7 +61,7 @@ export function Launcher() {
         {tab !== 'home' && <Glyph k="Escape" pad="b1">{T('Back')}</Glyph>}
         {tab === 'hangar' && <span className="glyph drag">{T('Drag to rotate, wheel to zoom')}</span>}
         {tab === 'plan' && <span className="glyph drag">{T('Drag the map, wheel to zoom, click an airport')}</span>}
-        <small>{tab === 'plan' ? T('Natural Earth, NASA Blue Marble, OurAirports. Not for real navigation.') : T('Map data © OpenStreetMap contributors. Aircraft, airlines and liveries are fictional.')}</small>
+        <small>{tab === 'plan' ? T('Natural Earth, NASA Blue Marble, OurAirports. Not for real navigation.') : T('Map data © OpenStreetMap contributors. Radio voices: elevenlabs.io. Aircraft, airlines and liveries are fictional.')}</small>
       </footer>
       {!ready && tab !== 'plan' && <div className="pill" role="status">{T('Kinshasa is waking up…')}</div>}
     </div>

@@ -30,6 +30,11 @@ export const VIEWS = {
   lieux3: [['shekinah', 210, 200, 90, 6], ['arena', 190, 150, 90, 8], ['crown', 130, 190, 60, 26], ['jumelles', 330, 200, 90, 50], ['kimpwanza', 120, 200, 45, 5], ['ndjiliville', 210, 140, 60, 6]],
   lieux2: [['@-4.31090,15.28850', 190, 200, 70, 4], ['@-4.32060,15.27480', 200, 160, 70, 4], ['@-4.32790,15.26690', 180, 200, 70, 4], ['@-4.38940,15.31480', 170, 200, 70, 3], ['@-4.34805,15.30671', 120, 200, 50, 3], ['@-4.38440,15.35970', 260, 200, 80, 4]],
   // Institutions, by local metres ("#x,z"): palaces, ministries, camps, courts, hospitals, universities
+  // Official buildings one by one, closer
+  etatA: [['#-5527,4716', 210, 10, 70, 6], ['#-5527,4700', 190, 195, 60, 6], ['#-5514,4545', 90, 185, 26, 7], ['#-5513,4560', 45, 200, 12, 7], ['#-5358,3938', 170, 200, 60, 8], ['#-5309,4413', 190, 20, 70, 6]],
+  etatB: [['#-1941,3838', 230, 200, 110, 4], ['#-1960,3830', 90, 200, 30, 5], ['#-9547,1620', 120, 60, 40, 2], ['#-8913,1692', 90, 20, 45, 3], ['#-3392,1079', 140, 200, 50, 5], ['#-6632,3580', 220, 200, 80, 30]],
+  etatC: [['#-2127,-8470', 110, 190, 30, 6], ['#-2764,-7655', 260, 200, 90, 5], ['#-3740,342', 200, 200, 70, 7], ['#-4330,520', 190, 20, 75, 2], ['#-10640,720', 190, 20, 75, 2], ['#735,-4985', 150, 20, 60, 2]],
+  etatD: [['#-2392,4279', 130, 200, 50, 6], ['#-5233,3470', 190, 200, 70, 12], ['#-5839,2950', 170, 200, 60, 8], ['#-5422,3711', 190, 10, 60, 8], ['#-5088,4614', 90, 200, 35, 4], ['#-3287,1188', 170, 200, 60, 5]],
   etat1: [['#-5505,4712', 330, 20, 130, 8], ['#-5510,4538', 230, 0, 80, 6], ['#-5090,4614', 200, 200, 80, 8], ['#-5420,3850', 260, 160, 100, 10], ['#-5840,2960', 230, 200, 90, 14], ['#-5351,4408', 240, 160, 90, 10]],
   etat2: [['#-9561,1527', 480, 90, 200, 6], ['#-9080,1881', 260, 120, 90, 10], ['#-10381,1097', 900, 120, 330, 5], ['#-4719,912', 700, 200, 260, 5], ['#-4912,1606', 220, 200, 80, 8], ['#903,-4684', 700, 200, 260, 5]],
   etat3: [['#-2374,4280', 220, 200, 90, 8], ['#-4057,4342', 200, 200, 80, 8], ['#-3393,1075', 260, 200, 90, 8], ['#-2110,-8442', 900, 200, 330, 10], ['#-3737,365', 420, 200, 160, 8], ['#-2720,3867', 420, 200, 150, 8]],
@@ -50,7 +55,7 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (key) => {
     // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
-    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['etatA', 'etatB', 'etatC', 'etatD', 'etat1', 'etat2', 'etat3', 'etat4', 'rp1', 'rp2', 'ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[key] = [];
     try {
       for (let k = 0; !(await page.evaluate(() => !!window.__SIM__?.world)); k++) { const e = bad.find((b) => b.startsWith(id + ': [boot]')); if (e || k > 150) throw new Error(e ? 'the city did not load' : 'no answer after 60 s'); await sleep(400); }

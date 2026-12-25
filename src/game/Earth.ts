@@ -10,7 +10,7 @@ import type { World, WorldContext } from '@/world/World';
 /** Distances from a city centre, km: getting it ready, moving into its map, leaving it. */
 const READY = 175, ENTER = 92, LEAVE = 105;
 /** The city of arrival is asked for much earlier: time runs fast up there, and a slow connection needs a real minute. */
-const AHEAD = 1100;
+const AHEAD = 2600;
 
 /** The land between two cities: real relief and satellite colours, no streets. */
 class RouteWorld implements World {

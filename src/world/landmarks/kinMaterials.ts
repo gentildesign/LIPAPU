@@ -51,6 +51,8 @@ interface Facade {
   bay: number;
   floor: number;
   mullion?: boolean;
+  /** Share of the openings lit at night, a third by default. */
+  lit?: number;
   seed: number;
 }
 
@@ -100,7 +102,7 @@ function facade(M: Materials, key: string, o: Facade): PBRMaterial {
         q.fillRect(x, y, ww, wh);
         // about a third of the rooms are lit at night, some with cooler light
         const lit = r();
-        if (lit < 0.36) { e.fillStyle = lit < 0.08 ? '#bcd6ff' : lit < 0.2 ? '#ffd08c' : '#ffb867'; e.fillRect(x, y + (blind < 0.35 ? wh * 0.5 : 0), ww, blind < 0.35 ? wh * 0.5 : wh); }
+        if (lit < (o.lit ?? 0.36)) { e.fillStyle = lit < 0.08 ? '#bcd6ff' : lit < 0.2 ? '#ffd08c' : '#ffb867'; e.fillRect(x, y + (blind < 0.35 ? wh * 0.5 : 0), ww, blind < 0.35 ? wh * 0.5 : wh); }
       }
     for (const t of [A.t, E.t, R.t]) { t.uScale = 1 / (BAYS * o.bay); t.vScale = 1 / (FLOORS * o.floor); t.update(true); }
     m.albedoTexture = A.t;
@@ -261,6 +263,24 @@ export function kinMaterial(M: Materials, n: string): PBRMaterial | null {
     case 'facCulturel': return facade(M, 'kFacCulturel', { wall: '#b98f66', dirt: '#6e5236', glass: '#2a2622', frame: '#8d6845', fu: 0.7, fv: 0.8, sill: 0.06, bay: 4.2, floor: 4.6, seed: 23 });
     case 'facCrown': return facade(M, 'kFacCrown', { wall: '#a7a197', dirt: '#6f6a62', glass: '#26323a', frame: '#8b867d', fu: 0.94, fv: 0.6, sill: 0.22, bay: 1.6, floor: 3.65, mullion: false, seed: 27 });
     case 'facCrownBas': return facade(M, 'kFacCrownB', { wall: '#dccaa0', dirt: '#97845c', glass: '#24303a', frame: '#c3b088', fu: 0.5, fv: 0.62, sill: 0.16, bay: 3.2, floor: 4.5, seed: 29 });
+    // Official buildings: long bands of windows, tall bays between pilasters, perforated screens against the sun
+    case 'facMinistere': return facade(M, 'kFacMinistere', { wall: '#e6e1d3', dirt: '#8f8877', glass: '#2a3842', frame: '#a9aca8', fu: 0.86, fv: 0.5, sill: 0.3, bay: 3.2, floor: 3.4, seed: 41 });
+    case 'facAdmin': return facade(M, 'kFacAdmin', { wall: '#d9c69c', dirt: '#8d7a53', glass: '#2b3438', frame: '#f1ead6', fu: 0.52, fv: 0.5, sill: 0.28, bay: 2.6, floor: 3.4, seed: 43 });
+    case 'facGris': return facade(M, 'kFacGris', { wall: '#b7b3a8', dirt: '#6f6b61', glass: '#25313a', frame: '#7d8284', fu: 0.8, fv: 0.56, sill: 0.24, bay: 2.8, floor: 3.4, mullion: false, seed: 47 });
+    case 'facBleu': return facade(M, 'kFacBleu', { wall: '#dfe3e2', dirt: '#8b908e', glass: '#1f4a68', frame: '#c3cacc', fu: 0.92, fv: 0.62, sill: 0.2, bay: 2.4, floor: 3.4, seed: 53 });
+    case 'facPalais': return facade(M, 'kFacPalais', { wall: '#ece5d3', dirt: '#a79c84', glass: '#2d3437', frame: '#d5ccb8', fu: 0.66, fv: 0.84, sill: 0.07, bay: 3.4, floor: 6.4, seed: 59 });
+    case 'facPalaisBas': return facade(M, 'kFacPalaisB', { wall: '#ddd4bf', dirt: '#9c917a', glass: '#23292c', frame: '#c9bfa9', fu: 0.7, fv: 0.7, sill: 0.08, bay: 3.4, floor: 4.2, seed: 61 });
+    case 'facClaustra': return facade(M, 'kFacClaustra', { wall: '#cfc9ba', dirt: '#8d8778', glass: '#4a463e', frame: '#c4beae', fu: 0.56, fv: 0.56, sill: 0.22, bay: 0.62, floor: 0.62, mullion: false, lit: 0.05, seed: 67 });
+    case 'facAjour': return facade(M, 'kFacAjour', { wall: '#a06a4c', dirt: '#7c4a33', glass: '#35211a', frame: '#935c40', fu: 0.5, fv: 0.52, sill: 0.24, bay: 0.72, floor: 0.72, mullion: false, lit: 0.07, seed: 71 });
+    case 'facCaserne': return facade(M, 'kFacCaserne', { wall: '#d3c08d', dirt: '#8c7748', glass: '#2a2f2c', frame: '#4f6b4a', fu: 0.34, fv: 0.4, sill: 0.34, bay: 3, floor: 3.2, seed: 73 });
+    case 'buis': return M.pbr('kBuis', '#34602c', 0.95);
+    case 'marbreRose': return M.pbr('kMarbreRose', '#a98176', 0.55);
+    case 'champignon': return M.pbr('kChampignon', '#b9b4a8', 0.9);
+    case 'esplanade': return M.pbr('kEsplanade', '#aba498', 0.92);
+    case 'bronzeClair': return M.pbr('kBronzeClair', '#6d6a63', 0.45, 0.55);
+    case 'coupole': return M.pbr('kCoupole', '#aaa593', 0.7);
+    case 'argile': return M.pbr('kArgile', '#93604a', 0.92);
+    case 'briqueSol': return M.pbr('kBriqueSol', '#8a6156', 0.94);
     case 'facCreme': return facade(M, 'kFacCreme', { wall: '#e0c98f', dirt: '#a08a58', glass: '#2b343a', frame: '#f0e6c8', fu: 0.46, fv: 0.46, sill: 0.28, bay: 2.9, floor: 3.1, seed: 33 });
     case 'betonBrut': return M.pbr('kBetonBrut', '#a59c88', 0.92);
     case 'dalleSale': return mottled(M, 'kDalle', '#8d8779', '#4c483f', 0.95, 24);

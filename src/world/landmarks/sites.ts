@@ -2,6 +2,7 @@ import type { Geo, Kit, V3 } from '@/engine/Geo';
 import type { CityId } from '@/core/types';
 import { KINSHASA_SITES } from './kinshasa';
 import { PLACE_SITES, type Gathering, type Parked } from './places';
+import { INSTITUTION_SITES } from './institutions';
 
 /**
  * Landmarks modelled by hand, at their real coordinates and with their published heights. Shapes are simplified
@@ -381,6 +382,7 @@ export const SITES: Partial<Record<CityId, Site[]>> = {
   kinshasa: [
     ...KINSHASA_SITES,
     ...PLACE_SITES,
+    ...INSTITUTION_SITES,
     { id: 'sainteanne', name: 'Basilique Sainte-Anne', lat: -4.26846, lon: 15.28443, ang: 50 * D, flat: 46, clear: 44, build: sainteAnne, solids: [[34, 80, 26]] },
     { id: 'nabemba', name: 'Tour Nabemba', lat: -4.27216, lon: 15.28949, flat: 30, clear: 30, build: nabemba, solids: [[27, 27, 105]], beacons: [[0, 119, 0]] },
     { id: 'congres', name: 'Palais des Congrès de Brazzaville', lat: -4.2686, lon: 15.2581, ang: 142 * D, flat: 80, clear: 76, build: palaisCongres, solids: [[120, 96, 22]] },

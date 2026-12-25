@@ -10,20 +10,20 @@ import { POSTERS } from './posters';
  * OpenStreetMap footprints. Local axes: x east, z north, y up. The advertising is invented: no real brand is shown.
  */
 
-type P2 = [number, number];
+export type P2 = [number, number];
 type Free = (x: number, z: number) => boolean;
 /** A vehicle standing there for good: kind, x, z, heading. */
 export type Parked = [ActorKind, number, number, number];
 /** People standing about: x, z, radius, how many. */
 export type Gathering = [number, number, number, number];
 
-const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-const pairs = (p: number[]): P2[] => Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]);
+export const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+export const pairs = (p: number[]): P2[] => Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]);
 /** Box whose length runs from +x towards +z by `a`. */
-const obox = (g: Geo, x: number, y: number, z: number, L: number, h: number, W: number, a: number, faces = 63) => g.box(x, y, z, L, h, W, -a, faces);
+export const obox = (g: Geo, x: number, y: number, z: number, L: number, h: number, W: number, a: number, faces = 63) => g.box(x, y, z, L, h, W, -a, faces);
 const area = (p: P2[]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 /** Polygon pushed outwards by `d`. */
-function grow(p: P2[], d: number): P2[] {
+export function grow(p: P2[], d: number): P2[] {
   const s = Math.sign(area(p)), n = p.length;
   return p.map((q, i) => {
     const a = p[(i + n - 1) % n], b = p[(i + 1) % n], l0 = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, l1 = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1;
@@ -32,7 +32,7 @@ function grow(p: P2[], d: number): P2[] {
   });
 }
 /** Points every `step` metres along a line, with the direction of travel. */
-function along(p: P2[], step: number, closed = false, f: (x: number, z: number, ux: number, uz: number, i: number) => void) {
+export function along(p: P2[], step: number, closed = false, f: (x: number, z: number, ux: number, uz: number, i: number) => void) {
   let i = 0;
   for (let k = 0; k < p.length - (closed ? 0 : 1); k++) {
     const a = p[k], b = p[(k + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / step));
@@ -40,7 +40,7 @@ function along(p: P2[], step: number, closed = false, f: (x: number, z: number, 
   }
 }
 /** Flat paved or planted area, texture coordinates in metres. */
-const ground = (g: Geo, p: P2[], y: number, uv = 1) => { const f = new Array<number>(); for (const [x, z] of p) f.push(x, z); const o: { i: number } = { i: g.uv.length }; prism(g, g, f, y - 0.4, y); for (let k = o.i; k < g.uv.length; k++) g.uv[k] *= uv; };
+export const ground = (g: Geo, p: P2[], y: number, uv = 1) => { const f = new Array<number>(); for (const [x, z] of p) f.push(x, z); const o: { i: number } = { i: g.uv.length }; prism(g, g, f, y - 0.4, y); for (let k = o.i; k < g.uv.length; k++) g.uv[k] *= uv; };
 
 // ------------------------------------------------------------------ street furniture
 /** Poster seen from the direction `h`; `cell` picks one of the invented advertisements. */
@@ -420,7 +420,7 @@ function residences(k: Kit) {
 }
 
 const warm = (p: V3): [number, number, number, number, number, number, number] => [p[0], p[1], p[2], 1.3, 0.9, 0.55, 1.1], KX = 111319.5 * Math.cos((4.345 * Math.PI) / 180), KZ = 110574;
-const from = (d: { lat: number; lon: number }, [x, z]: P2 = [0, 0]) => ({ lat: d.lat + z / KZ, lon: d.lon + x / KX });
+export const from = (d: { lat: number; lon: number }, [x, z]: P2 = [0, 0]) => ({ lat: d.lat + z / KZ, lon: d.lon + x / KX });
 const crowdAt = (c: P2, list: Gathering[]): Gathering[] => list.map(([x, z, r, n]) => [x - c[0], z - c[1], r, n]);
 
 export const PLACE_SITES: Site[] = [
