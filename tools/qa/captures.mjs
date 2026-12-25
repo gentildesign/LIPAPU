@@ -10,8 +10,8 @@ const go = async (name, cfg, keys, wait = 2500) => {
   console.log(name, errors.length ? errors.slice(0, 2).join(' | ') : 'ok'); await browser.close();
 };
 await Promise.all([
-  go('city', { vehicleId: 'atr', livery: 'nzadi', from: 'FZAB', start: 'final' }, [['Digit7', 1500, 'free1'], ['Digit3', 2500, 'chase1'], ['Digit6', 2500, 'cine1']], 1500),
-  go('deck', { vehicleId: 'x900', livery: 'nzadi', from: 'FZAB', to: 'FCBB', start: 'air', time: 'sunset' }, [['Digit1', 2500, 'deck'], ['Digit7', 1500, 'free2'], ['Digit4', 1500, 'wing']]),
+  go('city', { vehicleId: 'atr', livery: 'nzadi', from: 'FZAB', start: 'final' }, [['Digit6', 1500, 'free1'], ['Digit2', 2500, 'chase1'], ['Digit5', 2500, 'cine1']], 1500),
+  go('deck', { vehicleId: 'x900', livery: 'nzadi', from: 'FZAB', to: 'FCBB', start: 'air', time: 'sunset' }, [['Digit1', 2500, 'deck'], ['Digit6', 1500, 'free2'], ['Digit3', 1500, 'wing']]),
   go('menu', null, [[null, 6000, 'menu']], 4000),
 ]);
 process.exit(0);

@@ -39,7 +39,7 @@ const KNOWN: Partial<Record<WorldId, Row[]>> = {
     ['Cité Onatra · Mont-Ngafula', 1687, -11570, 'quarter', 1, 380], ['Avenue Onatra · Masina', 5377, -2675, 'quarter', 2, 260], ['Bralima', -211, 4037, 'place', 2, 230], ['Collège Boboto', -4952, 3971, 'place', 2, 180], ['Lycée Bosangani', -5190, 4090, 'place', 3, 130],
     ['Institut supérieur des techniques appliquées (ISTA)', 226, 2423, 'place', 2, 190], ['Université pédagogique nationale (UPN)', -7967, -6555, 'place', 2, 260], ['Regideso · Ngaliema', -12666, -2086, 'place', 2, 280], ['Police nationale · Commissariat général', -3399, 1399, 'place', 2, 170],
     ['Ambassade de France', -6302, 2646, 'place', 3, 90], ['Ambassade d’Allemagne', -6069, 4341, 'place', 3, 90], ['MONUSCO', -1997, 4998, 'place', 2, 130], ['Parquet de Matete', 1740, -5098, 'place', 3, 110], ['Notre-Dame de la Providence', -9859, -318, 'place', 3, 200],
- ['Royal', -5209, 3397, 'stop', 2, 170], ['Batetela', -5670, 3090, 'stop', 2, 170], ['Zando', -2319, 4165, 'market', 2, 180],
+ ['Royal', -5209, 3397, 'stop', 2, 170], ['Batetela', -5670, 3090, 'stop', 2, 170],
     ['Campus', -2035, -8161, 'stop', 2, 200], ['Delvaux', -7767, -3922, 'quarter', 2, 260], ['Kinsuka Pompe', -11391, 1269, 'stop', 2, 220],
     ['Rond-point Huilerie', -2650, 2309, 'roundabout', 2, 170],
   ],
@@ -47,12 +47,18 @@ const KNOWN: Partial<Record<WorldId, Row[]>> = {
 /** Bays of the Kintambo-Magasin bus station carry the name of where the buses go, not of where they stand. */
 const bay = (x: number, z: number) => Math.hypot(x + 7990, z - 1215) < 130;
 
+/** Words the map spells without their accents. */
+const SPELL: Record<string, string> = { "n'djili": 'N’Djili', 'n’djili': 'N’Djili', ndjili: 'N’Djili', abatoire: 'abattoir', allé: 'allée', deuxieme: 'deuxième', eglise: 'église', echangeur: 'échangeur', revolution: 'révolution', meteo: 'météo', télécom: 'Télécom', erosion: 'érosion', cano: 'Cano', mere: 'mère', diplomate: 'diplomate' };
 const LOWER = new Set(['de', 'du', 'la', 'le', 'les', 'des', 'et']);
+const spell = (s: string) => s.replace(/[\p{L}'’]+/gu, (w) => { const f = SPELL[w.toLowerCase()]; return !f ? w : w[0] === w[0].toUpperCase() ? f[0].toUpperCase() + f.slice(1) : f; });
+/** Communes that everyone knows: they are named from higher up than a simple quarter. */
+const COMMUNE = /^(n’djili|masina|limete|kimbanseke|lingwala|barumbu|kasa-vubu|matonge|bumbu|selembao|ngiri-ngiri|kalamu|makala|bacongo|poto-poto|moungali|ouenzé|makélékélé)$/i;
 /** "ARRET LA POLICE" → "La Police", "Arrêt 5eme Rue" → "5ᵉ Rue", "arrets socimate" → "Socimat". */
 export function tidy(raw: string): string {
   let s = raw.split(',')[0].replace(/\s+/g, ' ').trim().replace(/^(arr[eê]ts?|entr?ée)\s+(de bus\s+)?/i, (m) => (/^ent/i.test(m) ? 'Entrée ' : ''));
   s = s.replace(/^socimate$/i, 'Socimat').replace(/huill?eri?e?s?/i, 'Huilerie').replace(/^sonance$/i, 'Sonas').replace(/(\d+)\s*[eèęê]?[rm]e?(?:me)?\s+(rue|virage)/i, (_, n, w) => `${n}${n === '1' ? (/rue/i.test(w) ? 'ʳᵉ' : 'ᵉʳ') : 'ᵉ'} ${w[0].toUpperCase()}${w.slice(1).toLowerCase()}`);
   if (s === s.toUpperCase() && s.length > 4 && !/\d/.test(s)) s = s.toLowerCase();
+  s = spell(s);
   return s.split(' ').map((w, i) => (i && LOWER.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ').trim();
 }
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^(rond-?point|place|marche|avenue)( de| du| des)?( la| le)? /, '').replace(/[^a-z0-9]/g, '');
@@ -79,9 +85,9 @@ export function citySpots(id: WorldId, src: Source): Spot[] {
   // Ministries and offices stand close together downtown: only the great ones are named from high up
   for (const l of src.landmarks) { const minor = l.id.startsWith('i_') && !GREAT.has(l.id.slice(2)); add({ name: l.name, x: l.x, z: l.z, kind: 'place', rank: minor ? 2 : 1, r: minor ? 130 : 230 }, 40); }
   for (const [name, x, z, kind, rank, r] of KNOWN[id] ?? []) if (rank > 1) add({ name, x, z, kind, rank, r: r ?? 200 }, 60);
-  for (const l of src.marks ?? []) if (l.name && l.name.length > 6) add({ name: l.name, x: l.x, z: l.z, kind: l.id === 'market' ? 'market' : 'place', rank: 2, r: 170 }, 110);
+  for (const l of src.marks ?? []) if (l.name && l.name.length > 6 && l.name !== 'Grand Marché de Kinshasa') add({ name: l.name, x: l.x, z: l.z, kind: l.id === 'market' ? 'market' : 'place', rank: 2, r: 170 }, 110);
   if (id === 'kinshasa') for (const p of src.stops ?? []) if (!bay(p.x, p.z)) add({ name: tidy(p.n), x: p.x, z: p.z, kind: 'stop', rank: 3, r: 130 }, 150);
-  for (const p of src.places ?? []) add({ name: p.n, x: p.x, z: p.z, kind: 'quarter', rank: 3, r: 300 }, 200);
+  for (const p of src.places ?? []) { const name = spell(p.n), big = COMMUNE.test(name); add({ name, x: p.x, z: p.z, kind: 'quarter', rank: big ? 2 : 3, r: big ? 460 : 300 }, 200); }
   return out;
 }
 

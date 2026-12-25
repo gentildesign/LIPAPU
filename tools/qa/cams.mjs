@@ -10,8 +10,8 @@ try {
   await page.evaluate((o) => { window.__SIM__.save.set({ xp: 900000 }); void window.__SIM__.game.launch(o); }, { vehicleId, livery: null, from, to, world: 'kinshasa', time, weather, missionId: null, start });
   await page.waitForFunction(() => ['playing', 'error'].includes(window.__SIM__.ui.get().screen), null, { timeout: 60000 });
   await sleep(2500);
-  for (let i = 1; i <= 7; i++) { await tap('Digit' + i); await sleep(1300); const m = await page.evaluate(() => window.__SIM__.game.session.rig.mode); await snap(i + ' ' + m); }
-  await tap('Digit3'); await sleep(500);
+  for (let i = 1; i <= 6; i++) { await tap('Digit' + i); await sleep(1300); const m = await page.evaluate(() => window.__SIM__.game.session.rig.mode); await snap(i + ' ' + m); }
+  await tap('Digit2'); await sleep(500);
   await tap('KeyK'); await sleep(900); await snap('radio'); await tap('KeyK'); await sleep(300);
   await tap('KeyM'); await sleep(1500); await snap('map'); await tap('KeyM');
   console.log(out, vehicleId, shots.map((s) => s.n).join(', '), await page.evaluate(() => { const t = window.__SIM__.tel; return `${Math.round(t.ias * 1.944)} kt, ${Math.round(t.agl * 3.28)} ft, fps ${Math.round(window.__SIM__.game.engine.getFps())}`; }));

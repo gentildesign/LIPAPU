@@ -1,9 +1,77 @@
-# Kinshasa : lieux du module Blender dans le jeu
+# Kinshasa dans le jeu
 
-Ce document décrit ce qui a été repris du module Blender KINSHASA 3D (dossier `kinshasa_3d`), à quel endroit du
+Ce document dit ce qui existe dans la ville, ce qui est réel, ce qui est inventé et ce qui manque encore. Les niveaux de
+confiance valent pour la ressemblance avec le lieu réel : ÉLEVÉ, MOYEN ou FAIBLE.
+
+## A. État de la ville
+
+### Pouvoirs publics et grands équipements
+
+| Lieu | Position et contour | Forme | Confiance |
+|---|---|---|---|
+| Palais de la Nation, avec ses jardins et sa clôture | OpenStreetMap | d'après une photo libre | ÉLEVÉ |
+| Mausolée de Laurent-Désiré Kabila | OpenStreetMap | d'après une photo libre | ÉLEVÉ |
+| Palais du Peuple, Stade des Martyrs, Échangeur de Limete | OpenStreetMap | modèles déjà présents dans le jeu | MOYEN |
+| Cité de l'Union africaine (OUA) et Théâtre de Verdure | OpenStreetMap | bâtiments sur leurs contours, orientation du théâtre inventée | MOYEN |
+| Résidence du président | comprise dans la cité de l'OUA | aucun détail au-delà de ce qui est public | MOYEN |
+| Marché central (Zando) | OpenStreetMap | d'après la description des architectes | MOYEN |
+| Université de Kinshasa (UNIKIN), Cliniques universitaires | position sur le campus approchée | bâtiment principal d'après photo | MOYEN |
+| Hôtel de ville, Hôtel du Gouvernement, Primature | OpenStreetMap | façade composée | FAIBLE |
+| Ministères : Budget, Défense, Finances, Santé, Agriculture, Plan, Affaires étrangères, Enseignement supérieur, Intérieur | OpenStreetMap | façade composée | FAIBLE |
+| Palais de Justice, Cour constitutionnelle, Cour suprême, Assemblée provinciale | OpenStreetMap | façade composée | FAIBLE |
+| Banque centrale, SNEL, INRB, ISC, ISAU, Musée national, Hôpital général, Clinique Ngaliema | OpenStreetMap | façade composée | FAIBLE |
+| Hôpital du Cinquantenaire | position réelle | forme inventée | FAIBLE |
+| Hôtels Fleuve Congo, Memling, Hilton | OpenStreetMap | façade composée | FAIBLE |
+| Camps Kokolo, Colonel Tshatshi, Kabila (Lemba), Ceta | position et casernes réelles | place d'armes, portail et château d'eau génériques, **inventés volontairement** | FAIBLE |
+
+### Ronds-points et carrefours
+
+Mandela, Socimat, Pompage, Safricas, Kintambo-Magasin, Ngaba, Victoire, Bongolo, Gambela, Huilerie, Kimpwanza, UPN (IPN),
+Brikin, Moulaert, Super Lemba, Place du 17 Mai, Ezo, Afrique Centrale, Sentiment, Mont Amba, Zinnias, Kabambare, Kingabwa,
+Papa Ileo, Désespoir.
+
+- Les rues viennent d'OpenStreetMap. La forme de l'îlot central suit une photo quand il y en avait une (Victoire,
+  Huilerie, Kimpwanza) ; ailleurs elle est composée (confiance FAIBLE), y compris à Magasin, UPN et Brikin.
+- « Bongabi » a été compris comme le **rond-point Henri Bongolo** et « Ipene » comme **IPN / UPN**.
+
+### Sauts-de-mouton
+
+Mandela, Socimat, Pompage, Débonhomme, Marché de la Liberté et Pascal. La position des rampes vient d'OpenStreetMap ; les
+noms viennent d'articles de presse (mediacongo.net, actualite.cd). Les affiches collées sur les rampes sont fictives.
+
+### Ville ordinaire
+
+- Environ 396 000 maisons ont été **ajoutées** là où la carte n'en montre pas (`fictional: true`) : leur position est
+  inventée, leur densité suit le quartier. Il n'y en a aucune dans les parcs, les camps, les campus et les palais.
+- 350 noms de lieux, d'arrêts, de marchés, de quartiers et de communes s'affichent quand on les survole. Ils viennent
+  d'OpenStreetMap, avec quelques noms d'usage ajoutés dans `src/world/spots.ts`.
+
+### Ce qui manque
+
+- **Les cités de l'ONATRA** : aucune carte ni source publique consultée ne donne leur emplacement. Seuls « Cité Onatra »
+  à Mont-Ngafula et l'avenue Onatra à Masina y figurent ; ils sont nommés dans le jeu, sans modèle particulier.
+- Les façades exactes des ministères : il faudrait une photo de chaque bâtiment.
+- L'intérieur des bâtiments, et les vraies enseignes, laissées de côté à cause des marques.
+
+### Sources
+
+OpenStreetMap (© contributeurs, ODbL 1.0) pour les positions et contours ; Wikimedia Commons et les photos fournies pour
+la seule observation, aucune image n'est reprise. Articles consultés :
+[Palais de la Nation](https://en.wikipedia.org/wiki/Palais_de_la_Nation_(Kinshasa)),
+[Cité de l'OUA](https://en.wikipedia.org/wiki/African_Union_City),
+[marché Zando](https://www.designboom.com/architecture/concrete-canopies-porous-brick-walls-central-market-redevelopment-kinshasa-congo-think-tank/),
+[rond-point Bongolo](https://www.mediacongo.net/article-actualite-53298_kinshasa_reprise_de_la_circulation_sur_l_avenue_de_l_universite.html),
+[sauts-de-mouton](https://actualite.cd/2020/12/31/kinshasa-felix-tshisekedi-ouvert-la-circulation-4-sauts-de-mouton-ce-jeudi).
+
+Vues pour vérifier : `node tools/qa/city.mjs <image> <vues>` avec `etat1` à `etat4`, `etatA` à `etatD` (institutions),
+`rp1` à `rp3` et `ronds` (ronds-points), `ponts` (sauts-de-mouton), `lieux1` à `lieux3`.
+
+## B. Lieux repris du module Blender
+
+Cette partie décrit ce qui a été repris du module Blender KINSHASA 3D (dossier `kinshasa_3d`), à quel endroit du
 code, avec quelles hypothèses, et comment le vérifier.
 
-## 1. Ce qui a été transposé
+### B1. Ce qui a été transposé
 
 Chaque lieu est placé à sa position réelle. Les empreintes et orientations viennent des données OpenStreetMap du
 module, converties dans le repère du jeu (`src/world/landmarks/kinshasaData.ts`, produit par un script à partir de
@@ -28,7 +96,7 @@ Les toits plats des maisons et petits immeubles de Kinshasa reçoivent aussi, da
 poteaux d'étage inachevé avec leurs fers d'attente et des paraboles tournées vers l'arc géostationnaire (`emit.ts`,
 `cityStyles.ts`).
 
-## 2. Ce qui n'a pas été transposé
+### B2. Ce qui n'a pas été transposé
 
 | Élément du module | Raison |
 |---|---|
@@ -37,7 +105,7 @@ poteaux d'étage inachevé avec leurs fers d'attente et des paraboles tournées 
 | Lieux non localisés (P17, P37) | Pas de position connue. |
 | Lettres « EQUITY » et enseigne « KINSHASA MALL » | Pas de logo ni de marque dessinés sur les façades ; les noms restent dans les étiquettes du jeu. |
 
-## 3. Hypothèses et écarts avec le module
+### B3. Hypothèses et écarts avec le module
 
 | Hypothèse | Confiance |
 |---|---|
@@ -46,7 +114,7 @@ poteaux d'étage inachevé avec leurs fers d'attente et des paraboles tournées 
 | Pavillons de l'Académie de forme irrégulière : toit plat au lieu d'un toit à croupes posé sur le rectangle englobant. | MOYEN |
 | Fers d'attente sur 35 à 40 % des toits plats bas des quartiers populaires, 4 % à la Gombe. | FAIBLE |
 
-## 4. Modifications des systèmes existants
+### B4. Modifications des systèmes existants
 
 | Fichier | Modification |
 |---|---|
@@ -57,7 +125,7 @@ poteaux d'étage inachevé avec leurs fers d'attente et des paraboles tournées 
 
 Aucun changement du vol, des commandes ni des avions.
 
-## 5. Vérifications
+### B5. Vérifications
 
 - Type et build : `npx tsc --noEmit -p .`, `npm run build`.
 - Captures, serveur de développement lancé : `node tools/qa/city.mjs <nom de l'image> <vues> [heure]`. Vues :
@@ -68,7 +136,7 @@ Aucun changement du vol, des commandes ni des avions.
 - Test de bout en bout (`npm run test:smoke`) : les essais de décollage du jet et du vol libre échouent ici comme sur
   `main`, faute de carte graphique (rendu logiciel trop lent) ; le cycle mémoire passe.
 
-## 6. Coût
+### B6. Coût
 
 | Ajout | Maillages | Triangles |
 |---|---|---|
