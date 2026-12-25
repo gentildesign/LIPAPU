@@ -13,6 +13,7 @@ import { settings } from '@/settings/SettingsManager';
 import { isFighter, liveriesFor, vehicleById } from '@/vehicles/catalog';
 import { FICTION_INFO } from '@/world/recipes';
 import { ACTION_ICON, Icon } from './icons';
+import { padCodes, PadKey } from './pad';
 
 export const TIME_LABEL: Record<TimeOfDay, string> = { sunrise: T('Sunrise'), morning: T('Morning'), afternoon: T('Afternoon'), sunset: T('Sunset'), night: T('Night') };
 export const WEATHER_LABEL: Record<WeatherKind, string> = { clear: T('Clear'), cloudy: T('Cloudy'), rain: T('Rain'), fog: T('Fog'), storm: T('Storm') };
@@ -74,7 +75,7 @@ export function Cta(p: { label: string; onClick: () => void; disabled?: string |
 export function Glyph({ k, pad, children }: { k: string; pad: string; children?: ReactNode }) {
   const dev = useStore(input.ui, (s) => s.lastDevice), P = useStore(input.pads.state, (s) => s.active);
   if (dev === 'touch') return null;
-  return <span className="glyph"><kbd className="keycap">{dev === 'gamepad' && P ? padInputLabel(pad, P.family) : keyLabel(k)}</kbd>{children}</span>;
+  return <span className="glyph">{dev === 'gamepad' && P ? <PadKey code={pad} fam={P.family} size={28} /> : <kbd className="keycap">{keyLabel(k)}</kbd>}{children}</span>;
 }
 
 // The number changes with the pictures, so that returning players do not see the ones kept by their browser
@@ -92,19 +93,18 @@ export function Stars({ n }: { n: number }) {
 }
 
 const isAxis = (b: Binding): b is Extract<Binding, { kind: 'axis' }> => b.kind === 'axis';
+const bound = (id: ActionId): Binding => { const s = settings.get(), P = input.pads.state.get().active, base = resolveBinding(id, s.bindings); return P && s.padProfiles[P.id]?.[id] ? ({ ...base, ...s.padProfiles[P.id][id] } as Binding) : base; };
 /** Labels of the inputs bound to an action for the device in use. */
 export function inputLabels(id: ActionId, pad: boolean): string[] {
-  const s = settings.get(), P = input.pads.state.get().active, base = resolveBinding(id, s.bindings), b = P && s.padProfiles[P.id]?.[id] ? ({ ...base, ...s.padProfiles[P.id][id] } as Binding) : base;
+  const P = input.pads.state.get().active, b = bound(id);
   if (pad && P) return isAxis(b) ? [padInputLabel(b.padNeg, P.family), padInputLabel(b.padPos, P.family)] : [padInputLabel(b.pad, P.family)];
   return isAxis(b) ? [keyLabel(b.neg[0]), keyLabel(b.pos[0])] : [keyLabel(b.keys[0])];
 }
 /** Key or button of an action with its icon; the name is added only outside the game view. */
 export function Prompt({ id, name }: { id: ActionId; name?: boolean }) {
-  const pad = useStore(input.ui, (s) => s.lastDevice) === 'gamepad', a = ACTION_MAP.get(id)!, L = inputLabels(id, pad);
+  const pad = useStore(input.ui, (s) => s.lastDevice) === 'gamepad', a = ACTION_MAP.get(id)!, L = inputLabels(id, pad), P = useStore(input.pads.state, (s) => s.active);
   useStore(settings, (s) => s.bindings);
-  // Full stick directions read better as one name
-  const sticks = L.length === 2 && /stick/i.test(L[0]) ? [L[0].replace(/ (left|up|←|↑)$/, '')] : L;
-  return <span className="prompt" aria-label={a.label}>{sticks.map((l) => <kbd key={l} className="keycap">{l}</kbd>)}{ACTION_ICON[id] && <Icon name={ACTION_ICON[id]} size={name ? 20 : 26} />}{name && <span>{a.label}</span>}</span>;
+  return <span className="prompt" aria-label={a.label}>{pad && P ? padCodes(bound(id)).map((c) => <PadKey key={c} code={c} fam={P.family} size={name ? 28 : 34} />) : L.map((l) => <kbd key={l} className="keycap">{l}</kbd>)}{ACTION_ICON[id] && <Icon name={ACTION_ICON[id]} size={name ? 20 : 26} />}{name && <span>{a.label}</span>}</span>;
 }
 
 /** Re-renders a small panel a few times per second from the live simulation values. */

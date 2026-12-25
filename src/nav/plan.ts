@@ -74,7 +74,7 @@ export function joinCourse(a: Approach, x: number, z: number, v: number, heading
 export const angleTo = (a: number, b: number) => Math.abs(wrapPi(a - b));
 
 /** Fictional radio name and flight number of a livery. */
-export const CALLSIGNS: Record<string, string> = { house: 'Motion', nzadi: 'Nzadi', lola: 'Lola', rdc: 'Léopard', hexagone: 'Hexagone', abyssinia: 'Abyssinia', savanna: 'Savanna', collines: 'Collines', fret: 'Boyoma', prive: 'Mbote', ecole: 'Ndolo École' };
+export const CALLSIGNS: Record<string, string> = { house: 'Motion', nzadi: 'Kongo Airways', lola: 'Air Kongo', rdc: 'Léopard', hexagone: 'Air Franse', abyssinia: 'Ethiopean', savanna: 'Kenia', collines: 'RwandAyr', fret: 'Kargolux', flykaa: 'FlyKAA', azky: 'Azky', turkich: 'Turkich', prive: 'Mbote', ecole: 'Ndolo École' };
 export function flightNumber(from: string, to: string | null, vehicle: string): string {
   let h = 7;
   for (const c of from + (to ?? '') + vehicle) h = (h * 31 + c.charCodeAt(0)) % 9000;

@@ -263,7 +263,7 @@ export class AircraftSim {
       } else {
         const want = this.running[i] && !this.crashed ? 0.22 + 0.78 * (this.reverse > 0.5 ? 0.75 : this.power) : 0;
         // Turbines are lazy near idle and quick once they turn fast
-        const rate = (0.772 / s.spool) * (want > this.n1[i] ? 0.45 + this.n1[i] : 1.05);
+        const rate = (0.772 / s.spool) * (this.assist === 'advanced' ? 1 : 1.5) * (want > this.n1[i] ? 0.45 + this.n1[i] : 1.05);
         this.n1[i] = approach(this.n1[i], want, rate * dt * (this.running[i] ? 1 : 0.35));
       }
     }
@@ -333,8 +333,10 @@ export class AircraftSim {
     let pc = c.pitch, rc = c.roll, yc = c.yaw;
     if (this.crashed) pc = rc = yc = 0;
     if (cmd) pc = rc = 0;
-    const maxPitch = Math.min(s.pitchRate * sens, (s.gLimit * G) / Math.max(V, 45)) * (pc < 0 ? 0.7 : 1);
-    let wp = pc * maxPitch, wr = rc * s.rollRate * sens * clamp(0.4 + auth * 0.6, 0, 1), wy = yc * s.yawRate * sens;
+    // By hand the aircraft answers quickly; the autopilot keeps its own gentle rates
+    const nimble = cmd || this.onGround ? 1 : adv ? 1.1 : this.fighter ? 1.15 : 1.4;
+    const maxPitch = Math.min(s.pitchRate * sens * nimble, (s.gLimit * G) / Math.max(V, 45)) * (pc < 0 ? 0.7 : 1);
+    let wp = pc * maxPitch, wr = rc * s.rollRate * sens * nimble * clamp(0.4 + auth * 0.6, 0, 1), wy = yc * s.yawRate * sens;
     const cosR = Math.cos(this.rollAng), sinR = Math.sin(this.rollAng), upright = cosR > 0.1 && Math.abs(this.pitchAng) < 1.2;
     const gamma = Math.atan2(this.vel.y, Math.hypot(this.vel.x, this.vel.z));
     this.airTime = this.onGround ? 0 : this.airTime + dt;
@@ -376,7 +378,7 @@ export class AircraftSim {
     if (past > 0) { wp -= past * 0.5 * auth; wr += past * n(8, 2.5) * 3 + past * Math.sin(this.t * 1.7) * 0.25; }
     // Tail strike guard on the runway
     if (this.onGround && !this.fighter && this.pitchAng > 0.15 && wp > 0) wp = Math.min(wp, (0.19 - this.pitchAng) * 1.5);
-    const k = s.response, av = this.angVel;
+    const k = s.response * (1 + (nimble - 1) * 1.1), av = this.angVel;
     // Weathervane stability keeps the nose on the airflow
     const bz = this.beta * clamp(auth, 0, 1.2) * (this.fighter ? 2.4 : 1.2), wob = turb * 0.35;
     let tp = (-wp - av.x) * k * auth, ty = (wy - av.y) * k * 0.9 * auth + bz, tr = (-wr - av.z) * k * auth;

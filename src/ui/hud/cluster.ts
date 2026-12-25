@@ -210,12 +210,12 @@ const km = (v: number, metric: boolean) => (metric ? `${v < 20 ? dec(v, 1) : Mat
 export function place(c: C, x: number, y: number, metric: boolean, small = false) {
   const low = tel.agl < 2600 ? tel.district : '', name = low || (tel.onGround ? (live.done > 0.5 && live.to) || live.from : '') || (live.next && live.left > live.nextKm + 1 ? live.next : live.to || live.from), rest: string[] = [];
   if (live.phase) rest.push(live.phase);
-  if (live.to && !tel.onGround) rest.push(km(live.left, metric), ...(live.eta > 45 ? [duration(live.eta)] : []));
+  if (live.to && !tel.onGround) rest.push(km(live.left, metric), ...(live.wait > 20 ? [duration(live.wait)] : []));
   c.save();
   shade(c);
   if (name) text(c, name, x, y, sign(small ? 26 : 32, 700));
   text(c, rest.join('   '), x, y + (small ? 21 : 21), small ? sign(18, 700) : font(13.5), small ? '#dfe5ea' : COL.steel);
-  if (live.warp > 1) text(c, T('Time ×{0}', live.warp), x, y + (small ? 42 : 45), sign(small ? 20 : 23, 700), COL.amber);
+  if (live.warp > 1) text(c, T('Time ×{0}', Math.round(live.warp)), x, y + (small ? 42 : 45), sign(small ? 20 : 23, 700), COL.amber);
   c.restore();
 }
 

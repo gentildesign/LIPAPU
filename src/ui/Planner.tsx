@@ -12,7 +12,7 @@ import { cruiseAltitude, FT } from '@/nav/plan';
 import { buildRoute, loadNav, navData, type Route } from '@/nav/route';
 import { isUnlocked, save } from '@/save/SaveManager';
 import { settings } from '@/settings/SettingsManager';
-import { isFighter, liveriesFor, tripFuel, tripTime, vehicleById, VEHICLES } from '@/vehicles/catalog';
+import { isFighter, liveriesFor, playTime, tripFuel, tripTime, vehicleById, VEHICLES } from '@/vehicles/catalog';
 import { FICTION_INFO } from '@/world/recipes';
 import { configure, Cta, Go, isFiction, picture, Step, TIME_LABEL, useBack, WEATHER_LABEL } from './bits';
 import { drawAirports, drawGround, drawLabels, drawRoute, drawScale, frameRoute, limitView, prepareChart, project, type ChartView } from './hud/chart';
@@ -173,7 +173,7 @@ export function Planner() {
         {to && (
           <dl className="facts">
             <div><dt>{T('Distance')}</dt><dd className="num">{n0(km)} km, {n0(km / 1.852)} nm</dd></div>
-            <div><dt>{T('Estimated time')}</dt><dd className="num">{duration(tripTime(sp, km))}</dd></div>
+            <div><dt>{T('Estimated time')}</dt><dd className="num">{duration(settings.get().shortFlights ? playTime(sp, km) : tripTime(sp, km))}</dd></div>
             <div><dt>{T('Cruise altitude')}</dt><dd className="num">{height(cruiseAltitude(sp, from!, to))}</dd></div>
             <div><dt>{T('Fuel')}</dt><dd className="num">{figure((Math.min(fuel.total, sp.tank) / 1000).toFixed(1))} t</dd></div>
             <div><dt>{T('Way points')}</dt><dd title={via.map((f) => f.name).join(', ')}>{via.length ? via.slice(0, 6).map((f) => f.id).join('  ') + (via.length > 6 ? '…' : '') : T('Direct')}</dd></div>

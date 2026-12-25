@@ -8,7 +8,8 @@ import { fleetFor, GROUP_LABEL, missionById, MISSIONS, type MissionDef, type Mis
 import { AIRPORTS, airportBy } from '@/nav/airports';
 import { gcKm } from '@/nav/geo';
 import { ACHIEVEMENTS, isUnlocked, levelOf, resetSave, save, xpFor } from '@/save/SaveManager';
-import { CLASS_LABEL, CLASS_ORDER, isFighter, liveriesFor, liveryOf, tripTime, VEHICLES, vehicleById, type VehicleDef } from '@/vehicles/catalog';
+import { settings } from '@/settings/SettingsManager';
+import { CLASS_LABEL, CLASS_ORDER, isFighter, liveriesFor, liveryOf, NAME_MAX, playTime, stockName, tripTime, VEHICLES, vehicleById, type VehicleDef } from '@/vehicles/catalog';
 import { clock, configure, Cta, Glyph, Go, isFiction, launchText, picture, Stars, Step, Tiles, TIME_LABEL, useAutoFocus, useBack, WEATHER_LABEL } from './bits';
 import { duration } from './hud/cluster';
 import { Icon } from './icons';
@@ -113,7 +114,26 @@ function StatBar({ label, value }: { label: string; value: number }) {
 /** Three stripes that stand for a paint scheme. */
 const Swatch = ({ d, id }: { d: VehicleDef; id: string }) => { const l = liveryOf(d, id); return <span className="swatch" aria-hidden="true"><i style={{ background: l.body }} /><i style={{ background: l.accent }} /><i style={{ background: l.second }} />{l.third && <i style={{ background: l.third }} />}</span>; };
 
+/** The name of an aircraft, which the player can change; an empty name brings the first one back. */
+function Rename({ d }: { d: VehicleDef }) {
+  const own = useStore(settings, (s) => s.aircraftNames[d.id]), [edit, setEdit] = useState<string | null>(null);
+  const keep = (v: string) => { const { [d.id]: _drop, ...rest } = settings.get().aircraftNames, n = v.trim(); audio.play('click'); settings.set({ aircraftNames: n && n !== stockName(d.id) ? { ...rest, [d.id]: n } : rest }); setEdit(null); };
+  return (
+    <>
+      <h2>{own || stockName(d.id)}</h2>
+      {edit === null
+        ? <button type="button" className="opt" onClick={() => { audio.play('click'); setEdit(own ?? stockName(d.id)); }}><span className="k">{T('Name of the aircraft')}</span><span className="v">{T('Change')}</span></button>
+        : <form className="rename" onSubmit={(e) => { e.preventDefault(); keep(edit); }}>
+            <input type="text" autoFocus maxLength={NAME_MAX} spellCheck={false} value={edit} aria-label={T('Name of the aircraft')} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); } }} />
+            <button type="submit">{T('Save')}</button>
+            <button type="button" onClick={() => keep('')}>{T('First name')}</button>
+          </form>}
+    </>
+  );
+}
+
 function Hangar() {
+  useStore(settings, (s) => s.aircraftNames);
   const c = useStore(ui, (s) => s.config), level = levelOf(useStore(save, (s) => s.xp)), v = vehicleById(c.vehicleId), ok = v.level <= level, L = liveriesFor(v), liv = liveryOf(v, c.livery), [part, setPart] = useState<'craft' | 'paint'>('craft');
   // The background shows the aircraft being looked at, even when it is still locked
   const view = (id: string) => { const d = vehicleById(id), q = save.get().livery[id]; audio.play('click'); ui.set((s) => ({ config: { ...s.config, vehicleId: id, livery: liveriesFor(d).some((x) => x.id === q) ? q : isFighter(d) ? 'house' : liveriesFor(d).find((x) => x.id === 'nzadi')?.id ?? 'house', missionId: null } })); };
@@ -136,7 +156,7 @@ function Hangar() {
         </div>
       </section>
       <aside className="card">
-        <h2>{v.name}</h2>
+        <Rename key={v.id} d={v} />
         <p className="sub">{v.tagline}</p>
         <p>{v.description}</p>
         <div className="stats">{v.stats.map((s) => <StatBar key={s.label} label={s.label} value={s.value} />)}</div>
@@ -176,7 +196,7 @@ function Missions() {
         <dl className="facts">
           <div><dt>{T('Departure')}</dt><dd>{from.name}, {TIME_LABEL[m.time].toLowerCase()}, {WEATHER_LABEL[m.weather].toLowerCase()}</dd></div>
           <div><dt>{T('Arrival')}</dt><dd>{to.name}{m.arrival ? `, ${WEATHER_LABEL[m.arrival].toLowerCase()}` : ''}</dd></div>
-          {m.start !== 'final' && <div><dt>{T('Flight')}</dt><dd className="num">{Math.round(D).toLocaleString()} km, {duration(tripTime(v.spec, D))}</dd></div>}
+          {m.start !== 'final' && <div><dt>{T('Flight')}</dt><dd className="num">{Math.round(D).toLocaleString()} km, {duration(settings.get().shortFlights ? playTime(v.spec, D) : tripTime(v.spec, D))}</dd></div>}
           {b && <div><dt>{T('Best')}</dt><dd className="num">{T('{0} in {1}', b.score, clock(b.time))}</dd></div>}
         </dl>
         <div className="stats"><span>{T('Difficulty')}</span><span className="pips five" role="img" aria-label={T('{0} of 5', m.difficulty)}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= m.difficulty ? 'on' : ''} />)}</span></div>

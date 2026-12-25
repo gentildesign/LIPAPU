@@ -61,7 +61,7 @@ export const WORDS = {
 export const PLACES: Record<string, string> = { FZAA: 'Kinshasa', FZAB: 'Ndolo', FCBB: 'Brazzaville', LFPG: 'De Gaulle', LFPO: 'Orly', HAAB: 'Addis-Abeba', HRYR: 'Kigali', HKJK: 'Nairobi', HKNW: 'Wilson', FZQA: 'Lubumbashi', FZNA: 'Goma', FZWA: 'Mbuji-Mayi', FZAM: 'Matadi' };
 /** En-route centres and cities whose name differs from the one of the airport. */
 const AREA: Record<string, string> = { FZAB: 'Kinshasa', LFPG: 'Paris', LFPO: 'Paris', HKNW: 'Nairobi' };
-export const CALLS = ['Motion', 'Nzadi', 'Lola', 'Léopard', 'Hexagone', 'Abyssinia', 'Savanna', 'Collines', 'Boyoma', 'Mbote', 'Ndolo École'];
+export const CALLS = ['Motion', 'Kongo Airways', 'Air Kongo', 'Léopard', 'Air Franse', 'Ethiopean', 'Kenia', 'RwandAyr', 'Kargolux', 'FlyKAA', 'Azky', 'Turkich', 'Mbote', 'Ndolo École'];
 
 const clean = (s: string) => s.replace(/^[\s,.:]+|[\s,.:]+$/g, '');
 /** Fills a template. Unknown slots are left out. */

@@ -1,5 +1,5 @@
 // Flies whole missions with the test pilot: node tools/qa/missions.mjs id,id,...|all [maxRealSecondsPerMission]
-// CRAFT=wide another aircraft; ASSIST=realistic; FULL=1 no jump to the descent; SHOT=1 pictures on the way; V=1 full timeline; RADIO=1 radio log.
+// CRAFT=wide another aircraft; ASSIST=realistic; FULL=1 no jump to the descent; SHOT=1 pictures on the way; V=1 full timeline; RADIO=1 radio log; EVERY=5 state of the flight every 5 s; AUTO=1 the player leaves the speed of time to the game.
 import fs from 'node:fs';
 import { open, sleep } from './browser.mjs';
 const src = fs.readFileSync('src/missions/catalog.ts', 'utf8'), all = [...src.matchAll(/\bid: '(\w+)', group/g)].map((m) => m[1]);
@@ -18,7 +18,7 @@ try {
     await page.waitForFunction(() => ['playing', 'error'].includes(window.__SIM__.ui.get().screen), null, { timeout: 90000 });
     const load = ((Date.now() - t1) / 1000).toFixed(1), err = await page.evaluate(() => (window.__SIM__.ui.get().screen === 'error' ? window.__SIM__.ui.get().error : null));
     if (err) { console.log(`\n## ${id} LOAD ERROR ${err}`); bad++; continue; }
-    await page.evaluate((full) => { window.__PILOT__.skip = !full; window.__PILOT__.engage(); }, !!E.FULL);
+    await page.evaluate(([full, auto, every]) => { const P = window.__PILOT__; P.skip = !full && !auto; P.warp = !auto; P.every = every; P.engage(); }, [!!E.FULL, !!E.AUTO, +(E.EVERY ?? 0)]);
     if (E.TRACE) await page.evaluate((every) => { const S = window.__SIM__, P = window.__PILOT__, s = S.game.session, up = s.auto.update.bind(s.auto); let last = -999, off = 0; s.auto.update = (dt) => { up(dt); const m = s.sim, d = Math.atan2(Math.sin(S.live.course - Math.atan2(m.vel.x, m.vel.z)), Math.cos(S.live.course - Math.atan2(m.vel.x, m.vel.z))); if (P.t - last > every) { last = P.t; P.log.push(P.t.toFixed(0) + 's ' + s.phase + ' left ' + S.live.left.toFixed(1) + ' leg ' + S.live.leg + ' next ' + S.live.next + ' ' + (S.live.nextKm ?? 0).toFixed(1) + 'km turn ' + (d * 57.3).toFixed(0) + ' bank ' + (m.rollAng * 57.3).toFixed(0) + ' ' + Math.round(m.altitude) + 'm ' + Math.round(m.ias * 1.944) + 'kt x' + s.warp + ' ' + (s.auto.on ? s.auto.lat + '/' + s.auto.vert : 'OFF') + ' off ' + Math.round(s.bad.off)); } }; }, +E.TRACE);
     const t0 = Date.now();
     if (errors.length > n) console.log(errors.slice(n, n + 2).join('\n').slice(0, 900));
@@ -32,7 +32,7 @@ try {
     if (!b.res?.ok) bad++;
     console.log(`\n## ${id} [${craft}] ${b.res ? (b.res.ok ? 'OK' : 'FAIL ' + b.res.reason) + ` ${b.res.total} pts ${b.res.stars}* in ${b.res.time}s` : 'UNFINISHED ' + JSON.stringify(b)} [load ${load}s, ${b.t}s simulated in ${real}s] ${JSON.stringify(b.stat)}`);
     if (b.res) console.log('   ' + b.res.lines.join(' | '));
-    if (!b.res?.ok || E.V) console.log('   ' + log.slice(E.TRACE ? -400 : -60).join('\n   '), '\n   at', JSON.stringify({ ...b, res: undefined, stat: undefined }));
+    if (!b.res?.ok || E.V) console.log('   ' + log.slice(E.TRACE || E.EVERY ? -400 : -60).join('\n   '), '\n   at', JSON.stringify({ ...b, res: undefined, stat: undefined }));
     if (E.RADIO) for (const c of calls) console.log(`   ${c.mine ? '>' : '<'} ${c.who}: ${c.text}`);
     if (E.SHOT) { await sleep(500); await shot('fly_end_' + id); }
     if (errors.length > n) console.log('   errors', [...new Set(errors.slice(n))].slice(0, 4).join('\n').slice(0, 1800));

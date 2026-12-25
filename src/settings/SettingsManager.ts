@@ -43,11 +43,15 @@ export interface Settings {
   showHints: boolean;
   /** Names of the places flown over, as a title and as marks over the city. */
   placeNames: boolean;
+  /** Time runs faster by itself while the autopilot flies; flights start and end on the runway. */
+  shortFlights: boolean;
   /** The co-pilot handles the radio: requests and read-backs are sent on time. */
   atcAuto: boolean;
   atcVoice: boolean;
   subtitles: boolean;
   bindings: BindingOverrides;
+  /** Names the player gave to aircraft, by aircraft id. */
+  aircraftNames: Record<string, string>;
   /** Per-controller remaps, keyed by the browser's gamepad id. */
   padProfiles: Record<string, BindingOverrides>;
 }
@@ -56,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto', renderScale: 1, adaptive: true, bloom: true, motionEffects: true, webgpu: false, showPerf: false,
   masterVolume: 0.8, engineVolume: 0.8, environmentVolume: 0.75, uiVolume: 0.6, musicVolume: 0.45, radioVolume: 0.85, muted: false, sensitivity: 1, keySpeed: 6, mouseYoke: false,
   padDeadzone: 0.12, padSensitivity: 1, padCurve: 1.6, invertPitch: false, invertCameraY: false, cameraSensitivity: 1, cameraShake: 0.7,
-  fov: 62, vibration: true, language: 'fr', units: 'aviation', assist: 'beginner', showHints: true, placeNames: true, atcAuto: true, atcVoice: true, subtitles: true, bindings: {}, padProfiles: {},
+  fov: 62, vibration: true, language: 'fr', units: 'aviation', assist: 'beginner', showHints: true, placeNames: true, shortFlights: true, atcAuto: true, atcVoice: true, subtitles: true, bindings: {}, aircraftNames: {}, padProfiles: {},
 };
 
 const KEY = 'usim.settings.v1';
@@ -78,6 +82,7 @@ export function sanitize(raw: unknown): Settings {
       if (Number.isFinite(v)) (out as unknown as Record<string, unknown>)[k] = clamp(v as number, r[0], r[1]);
     } else (out as unknown as Record<string, unknown>)[k] = v;
   }
+  out.aircraftNames = Object.fromEntries(Object.entries(out.aircraftNames).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.slice(0, 20)]));
   if (!['auto', 'low', 'medium', 'high', 'ultra'].includes(out.quality)) out.quality = 'auto';
   // 'standard' was the name of the middle level in the first version
   if ((out.assist as string) === 'standard') out.assist = 'realistic';

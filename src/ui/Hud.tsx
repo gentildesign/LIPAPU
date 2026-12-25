@@ -208,7 +208,7 @@ function Legs() {
   return (
     <ol className="legs">
       {r.fixes.slice(i0, i0 + 8).map((f, k) => { const i = i0 + k, km = i < live.leg ? 0 : Math.max(0, live.left - (r.km - r.at[i])); return <li key={f.id + i} className={i < live.leg ? 'past' : i === live.leg ? 'next' : ''}><b>{f.id}</b><span>{f.kind === 'fix' ? '' : f.name}</span><span className="num">{i < live.leg ? '' : metric ? `${Math.round(km)} km` : `${Math.round(km / 1.852)} nm`}</span></li>; })}
-      {live.eta > 45 && <li className="sum"><b>{T('Arrival in')}</b><span /><span className="num">{D.duration(live.eta)}</span></li>}
+      {live.wait > 20 && <li className="sum"><b>{T('Arrival in')}</b><span /><span className="num">{D.duration(live.wait)}</span></li>}
     </ol>
   );
 }

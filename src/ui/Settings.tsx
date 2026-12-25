@@ -4,10 +4,11 @@ import { audio } from '@/audio/AudioManager';
 import { detectCapabilities } from '@/core/capabilities';
 import { useStore } from '@/core/store';
 import { ui } from '@/game/state';
-import { ACTIONS, keyLabel, padInputLabel, resolveBinding, type ActionDef, type Binding, type BindingOverrides } from '@/input/bindings';
+import { ACTIONS, keyLabel, resolveBinding, type ActionDef, type Binding, type BindingOverrides } from '@/input/bindings';
 import { input } from '@/input/InputManager';
 import { DEFAULT_SETTINGS, QUALITY_LABEL, resolvedQuality, settings, type Settings } from '@/settings/SettingsManager';
 import { Go, info, Step, Tiles, useTick } from './bits';
+import { PadGuide, PadKey } from './pad';
 
 export type SettingsTab = 'graphics' | 'sound' | 'keyboard' | 'gamepad' | 'gameplay';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'gameplay', label: T('Gameplay') }, { id: 'graphics', label: T('Graphics') }, { id: 'sound', label: T('Audio') }, { id: 'keyboard', label: T('Mouse and keyboard') }, { id: 'gamepad', label: T('Controller') }];
@@ -37,7 +38,7 @@ export function SettingsPanel({ start = 'graphics' }: { start?: SettingsTab }) {
     const D = DEFAULT_SETTINGS, take = (...k: (keyof Settings)[]) => set(Object.fromEntries(k.map((q) => [q, D[q]])) as Partial<Settings>);
     if (tab === 'graphics') take('quality', 'adaptive', 'renderScale', 'bloom', 'motionEffects', 'webgpu', 'showPerf');
     else if (tab === 'sound') take('muted', 'masterVolume', 'engineVolume', 'environmentVolume', 'radioVolume', 'uiVolume', 'musicVolume', 'atcVoice', 'subtitles');
-    else if (tab === 'gameplay') take('assist', 'atcAuto', 'units', 'showHints', 'placeNames', 'fov', 'cameraSensitivity', 'cameraShake', 'invertCameraY', 'invertPitch');
+    else if (tab === 'gameplay') take('assist', 'shortFlights', 'atcAuto', 'units', 'showHints', 'placeNames', 'fov', 'cameraSensitivity', 'cameraShake', 'invertCameraY', 'invertPitch');
     else if (tab === 'keyboard') take('bindings', 'sensitivity', 'keySpeed', 'mouseYoke');
     else { const id = input.pads.activeId, { [id ?? '']: _drop, ...rest } = settings.get().padProfiles; take('padDeadzone', 'padSensitivity', 'padCurve', 'sensitivity', 'vibration'); set({ padProfiles: rest }); input.refreshBindings(); }
   };
@@ -124,6 +125,7 @@ function Gameplay() {
     <>
       {menu && <Step label={T('Language')} value={lang} options={[{ id: 'fr', label: 'Français' }, { id: 'en', label: 'English' }] as const} onChange={(language) => { set({ language }); location.reload(); }} text={T('The menu reloads in the chosen language.')} />}
       <Step focus label={T('Pilot profile')} value={s.assist} options={PROFILES} onChange={(assist) => set({ assist })} text={PROFILE_TEXT[s.assist]} />
+      <Step label={T('Length of flights')} value={s.shortFlights ? 'short' : 'real'} options={[{ id: 'short', label: T('Short') }, { id: 'real', label: T('Real') }] as const} onChange={(q) => set({ shortFlights: q === 'short' })} text={T('Short: about 2 minutes to Brazzaville and 8 to Paris. With the autopilot on, time runs faster by itself.')} />
       <Step label={T('Air traffic control')} value={s.atcAuto ? 'auto' : 'manual'} options={[{ id: 'auto', label: T('Co-pilot') }, { id: 'manual', label: T('You') }] as const} onChange={(q) => set({ atcAuto: q === 'auto' })} text={T('Who speaks on the radio. The co-pilot sends every request on time; on your own, press the radio key when you want to speak.')} />
       <Check k="showHints" label={T('Guidance')} note={T('Amber line on the taxiways and key prompts.')} />
       <Check k="placeNames" label={T('Names of places')} note={T('Mandela, Victoire, Magasin: the name appears when you fly over.')} />
@@ -201,13 +203,15 @@ function Pad() {
     // The press that opened this capture must be released first
     setTimeout(() => input.pads.captureInput((code) => { setWait(null); const all = settings.get().padProfiles; settings.set({ padProfiles: { ...all, [P.id]: { ...all[P.id], [a.id]: { ...all[P.id]?.[a.id], [slot]: code } } } }); input.refreshBindings(); audio.play('confirm'); }), 250);
   };
-  const cap = (a: ActionDef, slot: 'padNeg' | 'padPos' | 'pad', code: string | null) => <button type="button" className={'bind ' + (wait === a.id + slot ? 'wait' : '')} aria-label={T('Change button for {0}', a.label)} onClick={() => bind(a, slot)}>{wait === a.id + slot ? T('Press a button') : code ? padInputLabel(code, P.family) : T('Not set')}</button>;
+  const cap = (a: ActionDef, slot: 'padNeg' | 'padPos' | 'pad', code: string | null) => <button type="button" className={'bind ' + (wait === a.id + slot ? 'wait' : '')} aria-label={T('Change button for {0}', a.label)} onClick={() => bind(a, slot)}>{wait === a.id + slot ? T('Press a button') : code ? <PadKey code={code} fam={P.family} size={28} /> : T('Not set')}</button>;
   return (
     <>
       {st.connected.length > 1 && <Step label={T('Active gamepad')} value={String(P.index)} options={st.connected.map((c) => ({ id: String(c.index), label: c.name }))} onChange={(i) => input.pads.selectPad(+i)} />}
       <div className="opt still"><span className="k">{P.name}</span><span className="v">{T('Connected')}</span></div>
       <div className="opt still"><span className="k">{T('Battery')}</span><span className="v">{P.battery ? `${Math.round(P.battery.level * 100)}%${P.battery.charging ? T(', charging') : ''}` : T('Not reported')}</span></div>
       <div className="opt still"><span className="k">{T('Mapping')}</span><span className="v">{Object.keys(mine).length ? T('Custom') : P.standard ? T('Standard') : T('Non-standard: check the buttons below')}</span></div>
+      <PadGuide />
+      <hr />
       <Go label={T('Test vibration')} tag={T('Test')} onClick={() => input.pads.rumble(0.7, 0.7, 350)} />
       <hr />
       <PadTuning />
