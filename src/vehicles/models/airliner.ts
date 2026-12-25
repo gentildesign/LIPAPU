@@ -38,6 +38,7 @@ export class AirlinerModel implements VehicleModel {
   private fans: { node: TransformNode; disc: TransformNode | null; blades: TransformNode | null }[] = [];
   private legs: { node: TransformNode; axis: 'x' | 'z'; dir: number }[] = [];
   private outer: Mesh[] = [];
+  private inner: Mesh[] = [];
   private lamps: Mesh[] = [];
   /** Interactive cockpit of the flown aircraft; parked ones have none. */
   readonly interactive: Cockpit | null = null;
@@ -68,7 +69,7 @@ export class AirlinerModel implements VehicleModel {
     const mat = this.surfaces();
     if (player) {
       const groups = b.finish(mat);
-      for (const [name, ms] of groups) if (name === 'skin') this.outer.push(...ms);
+      for (const [name, ms] of groups) if (name === 'skin') this.outer.push(...ms); else if (name.startsWith('deckCk')) this.inner.push(...ms);
       this.lights();
       this.setView('chase');
     } else b.melt(mat);
@@ -303,6 +304,8 @@ export class AirlinerModel implements VehicleModel {
     this.mode = mode;
     const cock = mode === 'cockpit';
     for (const m of this.outer) m.setEnabled(!cock);
+    // The windows are opaque from outside: the cockpit is only drawn for the one who sits in it
+    for (const m of this.inner) m.setEnabled(cock);
     this.interactive?.setVisible(cock);
   }
   // Eye point: the seat or instrument view chosen in an interactive cockpit

@@ -7,7 +7,10 @@ export class LoadError extends Error {
   }
 }
 
-export const dataUrl = (p: string) => `${import.meta.env.BASE_URL}data/${p}`;
+declare const __DATA__: string | undefined;
+/** Fingerprint of the packed files, set by vite.config.ts: a new city must never meet pieces of the old one kept by the browser. */
+const V = typeof __DATA__ === 'string' && __DATA__ ? '?d=' + __DATA__ : '';
+export const dataUrl = (p: string) => `${import.meta.env.BASE_URL}data/${p}${V}`;
 
 /** The body is read inside the retry loop: a connection that drops half way counts as a failure too. */
 async function fetchRetry(url: string, tries = 5, signal?: AbortSignal): Promise<ArrayBuffer> {

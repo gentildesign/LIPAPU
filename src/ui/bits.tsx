@@ -79,7 +79,7 @@ export function Glyph({ k, pad, children }: { k: string; pad: string; children?:
 }
 
 // The number changes with the pictures, so that returning players do not see the ones kept by their browser
-export const picture = (id: string) => `./ui/${id}.webp?v=2`;
+export const picture = (id: string) => `./ui/${id}.webp?v=3`;
 export const isFiction = (w: string): w is FictionId => FICTION.includes(w as FictionId);
 /** Main and secondary line that name what is about to start. */
 export function launchText(c: LaunchConfig): [string, string] {
