@@ -3,7 +3,7 @@ import { Crowd, peopleMaterial } from '@/engine/Baked';
 import { hex, type Materials } from '@/engine/Materials';
 import { clamp, damp, dampAngle, hash1, Rng, wrapPi } from '@/core/math';
 import type { Road, RoadNetwork } from '@/world/RoadNetwork';
-import { buildPerson } from './actors';
+import { buildFigure, buildPerson } from './actors';
 
 export interface Look {
   dress: boolean;
@@ -20,25 +20,36 @@ export function lookOf(seed: number): Look {
   return { dress, skin: r(4), top: [t.r * 0.85, t.g * 0.85, t.b * 0.85], bottom: [b.r, b.g, b.b], print: dress ? (r(5) < 0.72 ? 1 : 0) : r(5) < 0.16 ? 1 : 0, size: 0.93 + r(6) * 0.12 };
 }
 
-/** Draws people: two body shapes, two levels of detail. */
+/** Draws people: two body shapes, three levels of detail. */
 export class PeopleRenderer {
   private near: Crowd[];
   private far: Crowd[];
+  private tiny: Crowd[];
   private cx = 0;
+  private cy = 0;
   private cz = 0;
-  constructor(scene: Scene, mats: Materials, max: number) {
+  /** `mob`: figures of a few boxes, for the crowds seen from an aircraft. */
+  constructor(scene: Scene, mats: Materials, max: number, mob = max) {
     const m = peopleMaterial(mats);
     this.near = [false, true].map((d, i) => new Crowd(buildPerson(d, 0).mesh('people_n' + i, scene, m), max));
     this.far = [false, true].map((d, i) => new Crowd(buildPerson(d, 1).mesh('people_f' + i, scene, m), max, false));
+    this.tiny = [false, true].map((d, i) => new Crowd(buildFigure(d).mesh('people_t' + i, scene, m), mob, false));
   }
-  begin(cx: number, cz: number) {
+  private get all() {
+    return [...this.near, ...this.far, ...this.tiny];
+  }
+  begin(cx: number, cz: number, agl = 0) {
     this.cx = cx;
+    this.cy = agl;
     this.cz = cz;
-    for (const c of [...this.near, ...this.far]) c.begin();
+    for (const c of this.all) c.begin();
   }
   add(l: Look, x: number, y: number, z: number, h: number, phase: number, stride: number, sit = 0) {
-    const c = (Math.hypot(x - this.cx, z - this.cz) < 34 ? this.near : this.far)[l.dress ? 1 : 0], q = c.add(x, y, z, h, 0, 0, l.size);
-    if (q >= 0) this.style(c, q, l, phase, stride, sit);
+    const d = Math.hypot(x - this.cx, z - this.cz, this.cy), k = l.dress ? 1 : 0;
+    for (const set of d < 34 ? [this.near, this.far, this.tiny] : d < 85 ? [this.far, this.tiny] : [this.tiny]) {
+      const q = set[k].add(x, y, z, h, 0, 0, l.size);
+      if (q >= 0) { this.style(set[k], q, l, phase, stride, sit); return; }
+    }
   }
   addMatrix(l: Look, m: ArrayLike<number>, sit: number) {
     const c = this.near[l.dress ? 1 : 0], q = c.addMatrix(m);
@@ -51,10 +62,10 @@ export class PeopleRenderer {
     c.c[o] = phase; c.c[o + 1] = stride; c.c[o + 2] = sit; c.c[o + 3] = 0;
   }
   end() {
-    for (const c of [...this.near, ...this.far]) c.end();
+    for (const c of this.all) c.end();
   }
   dispose() {
-    for (const c of [...this.near, ...this.far]) c.mesh.dispose();
+    for (const c of this.all) c.mesh.dispose();
   }
 }
 

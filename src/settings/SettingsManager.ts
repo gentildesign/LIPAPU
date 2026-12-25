@@ -106,6 +106,8 @@ export interface QualityProfile {
   msaa: number;
   shadowSize: number;
   shadowDistance: number;
+  /** Longest reach of the shadows, seen from the air. */
+  shadowFar: number;
   cascades: number;
   /** Raymarch steps of volumetric clouds; 0 = 2D cloud layer only. */
   cloudSteps: number;
@@ -118,14 +120,18 @@ export interface QualityProfile {
   treeDistance: number;
   traffic: number;
   pedestrians: number;
+  /** Vehicles of the citywide flow, how far they are drawn, and people in the crowds. */
+  flow: number;
+  flowReach: number;
+  folk: number;
   anisotropy: number;
   rain: number;
   groundTiles: number;
 }
 export const PROFILES: Record<QualityLevel, QualityProfile> = {
-  low: { level: 'low', scale: 0.75, msaa: 1, shadowSize: 1024, shadowDistance: 90, cascades: 2, cloudSteps: 0, cloudScale: 0.25, ao: false, bloom: false, nearBuildings: 450, farBuildings: 2200, roadDistance: 900, treeDistance: 350, traffic: 16, pedestrians: 30, anisotropy: 2, rain: 2500, groundTiles: 1 },
-  medium: { level: 'medium', scale: 1, msaa: 2, shadowSize: 1024, shadowDistance: 180, cascades: 3, cloudSteps: 22, cloudScale: 0.33, ao: false, bloom: true, nearBuildings: 700, farBuildings: 4200, roadDistance: 1500, treeDistance: 700, traffic: 28, pedestrians: 70, anisotropy: 4, rain: 5000, groundTiles: 1 },
-  high: { level: 'high', scale: 1, msaa: 4, shadowSize: 2048, shadowDistance: 280, cascades: 4, cloudSteps: 34, cloudScale: 0.5, ao: true, bloom: true, nearBuildings: 1000, farBuildings: 7000, roadDistance: 2200, treeDistance: 1100, traffic: 42, pedestrians: 120, anisotropy: 8, rain: 8000, groundTiles: 2 },
-  ultra: { level: 'ultra', scale: 1, msaa: 4, shadowSize: 2048, shadowDistance: 420, cascades: 4, cloudSteps: 52, cloudScale: 0.5, ao: true, bloom: true, nearBuildings: 1400, farBuildings: 11000, roadDistance: 3000, treeDistance: 1600, traffic: 60, pedestrians: 180, anisotropy: 16, rain: 12000, groundTiles: 2 },
+  low: { level: 'low', scale: 0.75, msaa: 1, shadowSize: 1024, shadowDistance: 90, shadowFar: 120, cascades: 2, cloudSteps: 0, cloudScale: 0.25, ao: false, bloom: false, nearBuildings: 450, farBuildings: 2200, roadDistance: 900, treeDistance: 350, traffic: 16, pedestrians: 30, flow: 420, flowReach: 900, folk: 160, anisotropy: 2, rain: 2500, groundTiles: 1 },
+  medium: { level: 'medium', scale: 1, msaa: 2, shadowSize: 1024, shadowDistance: 180, shadowFar: 520, cascades: 3, cloudSteps: 22, cloudScale: 0.33, ao: false, bloom: true, nearBuildings: 700, farBuildings: 4200, roadDistance: 1500, treeDistance: 700, traffic: 28, pedestrians: 70, flow: 1100, flowReach: 1600, folk: 380, anisotropy: 4, rain: 5000, groundTiles: 1 },
+  high: { level: 'high', scale: 1, msaa: 4, shadowSize: 2048, shadowDistance: 280, shadowFar: 1000, cascades: 4, cloudSteps: 34, cloudScale: 0.5, ao: true, bloom: true, nearBuildings: 1000, farBuildings: 7000, roadDistance: 2200, treeDistance: 1100, traffic: 42, pedestrians: 120, flow: 2600, flowReach: 2400, folk: 850, anisotropy: 8, rain: 8000, groundTiles: 2 },
+  ultra: { level: 'ultra', scale: 1, msaa: 4, shadowSize: 2048, shadowDistance: 420, shadowFar: 1500, cascades: 4, cloudSteps: 52, cloudScale: 0.5, ao: true, bloom: true, nearBuildings: 1400, farBuildings: 11000, roadDistance: 3000, treeDistance: 1600, traffic: 60, pedestrians: 180, flow: 4200, flowReach: 3200, folk: 1400, anisotropy: 16, rain: 12000, groundTiles: 2 },
 };
 export const profile = (): QualityProfile => PROFILES[resolvedQuality()];

@@ -27,6 +27,10 @@ export interface Quarter {
   dishes: number;
   /** Trees, 1 = normal. */
   green: number;
+  /** How far streets without mapped houses are filled in, 0 to 1 (used by tools/fill-kinshasa.mjs). */
+  pack: number;
+  /** Share of the added buildings that have two floors or more. */
+  rise: number;
 }
 const C = (...h: string[]) => h.map(hex);
 /** Repeats a colour according to its share, so that a plain random pick respects the proportions seen from the air. */
@@ -34,21 +38,23 @@ const W = (...p: [string, number][]) => p.flatMap(([h, n]) => Array.from({ lengt
 
 const concrete = C('#bdb7ab', '#a8a399', '#cfcabd', '#b0a796', '#d8d2c4', '#9fa6a8'), glass = C('#9fb4c0', '#c3cdd2', '#8aa0ab', '#d6d2c6', '#b9a88c', '#7f97a8');
 const plaster = C('#ece8df', '#e6dcc4', '#e9d9a8', '#d7c5a4', '#c9d6dc', '#d9b48c', '#cfd8c0', '#e4c9b0', '#b9c7cf', '#dcd2c2', '#c98f6a', '#8fb0a8');
-const base: Quarter = { walls: plaster, roofs: C('#8a5a45', '#9a6248', '#8c8f93', '#a9adb1'), slabs: concrete, towers: glass, pitch: 1, shed: 0.26, hip: 0.4, fence: 0.7, tanks: 0.15, lean: 0, green: 0.8, rebar: 0.12, dishes: 0.12 };
+const base: Quarter = { walls: plaster, roofs: C('#8a5a45', '#9a6248', '#8c8f93', '#a9adb1'), slabs: concrete, towers: glass, pitch: 1, shed: 0.26, hip: 0.4, fence: 0.7, tanks: 0.15, lean: 0, green: 0.8, rebar: 0.12, dishes: 0.12, pack: 0, rise: 0.05 };
 const q = (p: Partial<Quarter>): Quarter => ({ ...base, ...p });
 
 // --- Kinshasa, after the notes in docs/REFERENCE-KINSHASA.md
 /** Working-class grid: low rusty sheet roofs pressed together, many small extensions. */
-const grid = q({ rebar: 0.35, dishes: 0.22, roofs: W(['#5c3f33', 6], ['#6e4939', 6], ['#7a5443', 4], ['#4d3a32', 3], ['#75716b', 4], ['#8d8a84', 3], ['#c9c8c2', 3], ['#a4503e', 2], ['#c07a66', 1], ['#5f8f7d', 1], ['#4f7f5a', 1], ['#2f62b8', 2], ['#6f8596', 1]), pitch: 0.5, shed: 0.46, hip: 0.12, fence: 0.82, tanks: 0.05, lean: 0.62, green: 0.6 });
-const east = q({ rebar: 0.4, dishes: 0.18, roofs: W(['#6d4334', 6], ['#7d4d3b', 7], ['#93604a', 4], ['#748593', 4], ['#8e979e', 3], ['#cfcec8', 3], ['#2f62b8', 2], ['#4f7f5a', 1]), pitch: 0.58, shed: 0.38, hip: 0.2, fence: 0.7, tanks: 0.04, lean: 0.4, green: 0.8 });
-const hills = q({ rebar: 0.3, dishes: 0.15, roofs: W(['#77716a', 6], ['#8b8780', 5], ['#6a4a3c', 5], ['#9a9b99', 3], ['#2f62b8', 2], ['#6d7f8c', 2], ['#7c4334', 1]), pitch: 0.6, shed: 0.42, hip: 0.12, fence: 0.35, tanks: 0.03, lean: 0.35, green: 1.35 });
+const grid = q({ pack: 0.94, rise: 0.12, rebar: 0.35, dishes: 0.22, roofs: W(['#5c3f33', 6], ['#6e4939', 6], ['#7a5443', 4], ['#4d3a32', 3], ['#75716b', 5], ['#8d8a84', 5], ['#c9c8c2', 3], ['#b04433', 3], ['#c98577', 2], ['#5f9f8d', 2], ['#3f8a58', 2], ['#2459c2', 4], ['#4a5866', 2], ['#6f8596', 1]), pitch: 0.5, shed: 0.46, hip: 0.12, fence: 0.82, tanks: 0.05, lean: 0.62, green: 0.6 });
+const east = q({ pack: 0.5, rebar: 0.4, dishes: 0.18, roofs: W(['#6d4334', 6], ['#7d4d3b', 7], ['#93604a', 4], ['#748593', 4], ['#8e979e', 3], ['#cfcec8', 3], ['#2f62b8', 2], ['#4f7f5a', 1]), pitch: 0.58, shed: 0.38, hip: 0.2, fence: 0.7, tanks: 0.04, lean: 0.4, green: 0.8 });
+const hills = q({ pack: 0.22, rebar: 0.3, dishes: 0.15, roofs: W(['#77716a', 6], ['#8b8780', 5], ['#6a4a3c', 5], ['#9a9b99', 3], ['#2f62b8', 2], ['#6d7f8c', 2], ['#7c4334', 1]), pitch: 0.6, shed: 0.42, hip: 0.12, fence: 0.35, tanks: 0.03, lean: 0.35, green: 1.35 });
 /** Gombe, Binza: large leafy plots, tile or flat roofs, light façades, plant rooms on top. */
-const villas = q({ rebar: 0.04, dishes: 0.3, walls: C('#f1efe9', '#ebe3d0', '#e5dcc6', '#f4f2ee', '#dfe3e2', '#e9d8bd', '#d8d4c8'), roofs: W(['#a5442f', 6], ['#8e3b2a', 4], ['#b45a40', 3], ['#5a5f63', 2], ['#7d8185', 2], ['#3f6a4c', 1]), slabs: C('#d6d2c8', '#c7c4bb', '#e2dfd6', '#b9b6ae'), pitch: 1, shed: 0.06, hip: 0.85, fence: 0.92, tanks: 0.55, green: 1.45 });
-const limete = q({ rebar: 0.25, dishes: 0.25, roofs: W(['#d3d4d1', 6], ['#b9bcbb', 4], ['#7a8488', 3], ['#4c7a55', 2], ['#9a4334', 2], ['#6e4a3b', 4]), pitch: 0.55, shed: 0.3, hip: 0.25, fence: 0.85, tanks: 0.12, lean: 0.25, green: 0.85 });
-const brazza = q({ rebar: 0.3, dishes: 0.2, roofs: W(['#7a7a77', 5], ['#9b9c99', 5], ['#6a4637', 5], ['#8a5a45', 3], ['#c7c7c2', 2], ['#a2452f', 2], ['#2f62b8', 1]), pitch: 0.7, shed: 0.32, hip: 0.35, fence: 0.75, tanks: 0.1, lean: 0.3, green: 1 });
+const villas = q({ pack: 0.12, rebar: 0.04, dishes: 0.3, walls: C('#f1efe9', '#ebe3d0', '#e5dcc6', '#f4f2ee', '#dfe3e2', '#e9d8bd', '#d8d4c8'), roofs: W(['#a5442f', 6], ['#8e3b2a', 4], ['#b45a40', 3], ['#5a5f63', 2], ['#7d8185', 2], ['#3f6a4c', 1]), slabs: C('#d6d2c8', '#c7c4bb', '#e2dfd6', '#b9b6ae'), pitch: 1, shed: 0.06, hip: 0.85, fence: 0.92, tanks: 0.55, green: 1.45 });
+const limete = q({ pack: 0.4, rebar: 0.25, dishes: 0.25, roofs: W(['#d3d4d1', 6], ['#b9bcbb', 4], ['#7a8488', 3], ['#4c7a55', 2], ['#9a4334', 2], ['#6e4a3b', 4]), pitch: 0.55, shed: 0.3, hip: 0.25, fence: 0.85, tanks: 0.12, lean: 0.25, green: 0.85 });
+const brazza = q({ pack: 0.45, rebar: 0.3, dishes: 0.2, roofs: W(['#7a7a77', 5], ['#9b9c99', 5], ['#6a4637', 5], ['#8a5a45', 3], ['#c7c7c2', 2], ['#a2452f', 2], ['#2f62b8', 1]), pitch: 0.7, shed: 0.32, hip: 0.35, fence: 0.75, tanks: 0.1, lean: 0.3, green: 1 });
+/** Old communes next to the centre: three and four floors rise everywhere among the sheet roofs. */
+const core = q({ ...grid, rise: 0.3, walls: [...plaster, ...C('#e8e4da', '#dedacf', '#cfc9bc')], slabs: C('#b3aea3', '#9c978d', '#c6c1b5', '#a59f92', '#8f9596') });
 const KIN: Record<string, Quarter> = {
-  Gombe: villas, Ngaliema: q({ ...villas, roofs: [...villas.roofs, ...hills.roofs.slice(0, 9)], fence: 0.8, tanks: 0.3 }), 'Mont Ngafula': hills, Selembao: hills, Kisenso: hills, Limete: limete, Lemba: limete, Matete: grid, Kintambo: grid, Bandalungwa: grid,
-  Lingwala: grid, Barumbu: grid, Kinshasa: grid, 'Kasa-Vubu': grid, 'Ngiri-Ngiri': grid, Kalamu: grid, Bumbu: grid, Makala: grid, Ngaba: grid, Masina: east, Ndjili: east, "N'Djili": east, Kimbanseke: east, Nsele: east, Maluku: east,
+  Gombe: villas, Ngaliema: q({ ...villas, roofs: [...villas.roofs, ...hills.roofs.slice(0, 9)], fence: 0.8, tanks: 0.3 }), 'Mont Ngafula': hills, Selembao: hills, Kisenso: hills, Limete: limete, Lemba: limete, Matete: grid, Kintambo: core, Bandalungwa: core,
+  Lingwala: core, Barumbu: core, Kinshasa: core, 'Kasa-Vubu': core, 'Ngiri-Ngiri': grid, Kalamu: core, Bumbu: grid, Makala: grid, Ngaba: grid, Masina: east, Ndjili: east, "N'Djili": east, Kimbanseke: east, Nsele: east, Maluku: east,
 };
 
 const CITY: Record<CityId, Quarter> = {

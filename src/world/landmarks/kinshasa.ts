@@ -1,7 +1,7 @@
 import type { Geo, Kit, V3 } from '@/engine/Geo';
 import { earclip } from '../emit';
 import type { Ground, Site } from './sites';
-import { ACADEMIE, EQUITY, FINANCE, MALL, MEMORIAL, SOZACOM, VICTOIRE } from './kinshasaData';
+import { ACADEMIE, EQUITY, FINANCE, MALL, MEMORIAL, SOZACOM, VICTOIRE as KIMPWANZA } from './kinshasaData';
 
 /**
  * Kinshasa landmarks carried over from the KINSHASA 3D Blender add-on: same positions (OpenStreetMap), same
@@ -9,10 +9,10 @@ import { ACADEMIE, EQUITY, FINANCE, MALL, MEMORIAL, SOZACOM, VICTOIRE } from './
  * from the ground at the site's centre. Confidence of each model is given in docs/kinshasa/README.md.
  */
 
-const P = (x: number, y: number, z: number): V3 => [x, y, z], TAU = Math.PI * 2;
+export const P = (x: number, y: number, z: number): V3 => [x, y, z], TAU = Math.PI * 2;
 
 /** Footprint walls from y0 to y1 with texture coordinates in metres, and an optional flat top. */
-function prism(wall: Geo, top: Geo | null, p: number[], y0: number, y1: number) {
+export function prism(wall: Geo, top: Geo | null, p: number[], y0: number, y1: number) {
   const n = p.length / 2;
   let A = 0;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
@@ -31,7 +31,7 @@ function prism(wall: Geo, top: Geo | null, p: number[], y0: number, y1: number) 
 }
 
 /** Revolved profile [radius, height] with flat facets (octagonal plinths). */
-function facets(g: Geo, prof: [number, number][], seg: number, phase = 0) {
+export function facets(g: Geo, prof: [number, number][], seg: number, phase = 0) {
   const at = (k: number, a: number) => P(prof[k][0] * Math.cos(a), prof[k][1], prof[k][0] * Math.sin(a));
   for (let j = 0; j < seg; j++) {
     const a0 = phase + (j / seg) * TAU, a1 = phase + ((j + 1) / seg) * TAU, am = (a0 + a1) / 2;
@@ -43,7 +43,7 @@ function facets(g: Geo, prof: [number, number][], seg: number, phase = 0) {
 }
 
 /** Kerb ring painted in alternating red and white blocks, as on the Gombe roundabouts. */
-function kerb(k: Kit, R: number, w: number, h: number, n: number) {
+export function kerb(k: Kit, R: number, w: number, h: number, n: number) {
   for (let i = 0; i < n; i++) {
     const g = k.to(i % 2 ? 'rouge' : 'blanc'), a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU, am = (a0 + a1) / 2;
     const at = (r: number, a: number, y: number) => P(r * Math.cos(a), y, r * Math.sin(a));
@@ -53,7 +53,7 @@ function kerb(k: Kit, R: number, w: number, h: number, n: number) {
 }
 
 /** Flat ring of grass or paving between two radii, texture coordinates in metres. */
-function annulus(g: Geo, r0: number, r1: number, y: number, n: number, uv: number) {
+export function annulus(g: Geo, r0: number, r1: number, y: number, n: number, uv: number) {
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU, at = (r: number, a: number) => P(r * Math.cos(a), y, r * Math.sin(a));
     const A = at(r0, a0), B = at(r0, a1), C = at(r1, a1), E = at(r1, a0), id = [A, B, C, E].map((p) => g.vert(p, P(0, 1, 0), p[0] * uv, p[2] * uv));
@@ -61,10 +61,10 @@ function annulus(g: Geo, r0: number, r1: number, y: number, n: number, uv: numbe
     g.tri(id[0], id[2], id[3]);
   }
 }
-const disc = (r: number, y: number, n = 64): V3[] => Array.from({ length: n }, (_, i) => P(Math.cos((i / n) * TAU) * r, y, Math.sin((i / n) * TAU) * r));
+export const disc = (r: number, y: number, n = 64): V3[] => Array.from({ length: n }, (_, i) => P(Math.cos((i / n) * TAU) * r, y, Math.sin((i / n) * TAU) * r));
 
 /** Hipped (or gabled) roof over an oriented rectangle; `a` turns the length from +x towards +z. */
-function hipRoof(g: Geo, cx: number, cz: number, L: number, W: number, a: number, y: number, h: number, ov: number) {
+export function hipRoof(g: Geo, cx: number, cz: number, L: number, W: number, a: number, y: number, h: number, ov: number) {
   const c = Math.cos(a), s = Math.sin(a), Wd = (u: number, v: number, yy: number) => P(cx + u * c - v * s, yy, cz + u * s + v * c);
   const A = L / 2 + ov, B = W / 2 + ov, r = Math.max(0, A - B), slope = Math.hypot(B, h);
   const q = [Wd(-A, -B, y), Wd(A, -B, y), Wd(A, B, y), Wd(-A, B, y)], k1 = Wd(-r, 0, y + h), k2 = Wd(r, 0, y + h);
@@ -147,9 +147,9 @@ function memorial(k: Kit) {
   for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; SOLDIER_LAMPS.push(P(Math.cos(a) * 7, 0.5, Math.sin(a) * 7)); k.to('lampe').box(Math.cos(a) * 7, 0.35, Math.sin(a) * 7, 0.5, 0.12, 0.5, -a); }
 }
 
-// ------------------------------------------------------------------ Place de la Victoire
-const VICTOIRE_LAMPS: V3[] = [];
-function victoire(k: Kit) {
+// ------------------------------------------------------------------ Rond-point Kimpwanza (monument Kasa-Vubu)
+const KIMPWANZA_LAMPS: V3[] = [];
+function kimpwanza(k: Kit) {
   const R = 24;
   kerb(k, R + 0.4, 0.4, 0.35, 96);
   annulus(k.to('pelouse'), R - 2.5, R, 0.35, 96, 0.18);
@@ -175,8 +175,8 @@ function victoire(k: Kit) {
     for (let d = 0; d < 4; d++) wh.box(x + s * 0.08 - 0.28 + d * 0.19, zs + 2.4, 0, 0.13, 0.55 + 0.08 * (d % 3), 0.22);
     wh.box(x - s * 0.42, zs + 1.75, 0, 0.16, 0.45, 0.22);
   }
-  VICTOIRE_LAMPS.length = 0;
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = R - 1.2; VICTOIRE_LAMPS.push(lamp(k, Math.cos(a) * r, Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a)), 0.35)); }
+  KIMPWANZA_LAMPS.length = 0;
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = R - 1.2; KIMPWANZA_LAMPS.push(lamp(k, Math.cos(a) * r, Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a)), 0.35)); }
 }
 
 // ------------------------------------------------------------------ Tour Equity BCDC
@@ -321,7 +321,7 @@ const blockSolids = (list: { h: number; box: number[] }[]) => list.map((b) => [b
 
 export const KINSHASA_SITES: Site[] = [
   { id: 'soldat', name: 'Monument du Soldat Congolais', lat: MEMORIAL.lat, lon: MEMORIAL.lon, flat: 14, clear: 14, build: memorial, solids: [[12, 12, 9]], lamps: () => SOLDIER_LAMPS.map((p) => [p[0], p[1], p[2], 1.2, 1.0, 0.8, 0.7]) },
-  { id: 'victoire', name: 'Place de la Victoire', lat: VICTOIRE.lat, lon: VICTOIRE.lon, flat: 26, clear: 26, build: victoire, solids: [[9, 9, 19]], lamps: () => VICTOIRE_LAMPS.map(warm) },
+  { id: 'kimpwanza', name: 'Rond-point Kimpwanza', lat: KIMPWANZA.lat, lon: KIMPWANZA.lon, flat: 26, clear: 26, build: kimpwanza, solids: [[9, 9, 19]], lamps: () => KIMPWANZA_LAMPS.map(warm) },
   { id: 'equity', name: 'Tour Equity BCDC', lat: EQUITY.lat, lon: EQUITY.lon, ang: -EQUITY.ang, flat: 24, clear: 22, build: equity, solids: [[36, 22, 8, 0, 2], [29, 17, 69]], beacons: [[8.4, 77.3, 1.5]] },
   { id: 'sozacom', name: 'Immeuble ex-Sozacom', lat: SOZACOM.lat, lon: SOZACOM.lon, ang: -SOZACOM.ang, flat: 30, clear: 26, build: sozacom, solids: [[44, 42, 10], [24, 26, 105, 0, -2], [20, 12, 80, 2, 11], [9, 24, 72, 14, -1], [9, 22, 60, -15.5, -4]], beacons: [[-2, 119.2, -3]], trees: [['palm', -18, -34, 1], ['palm', -12, -34, 0.9], ['palm', 12, -34, 1.05], ['palm', 18, -34, 0.95]] },
   { id: 'mall', name: 'Kinshasa Mall', lat: MALL.lat, lon: MALL.lon, ang: -30 * D, flat: 34, clear: 34, build: mall, solids: [[38, 24, 20, -12, 0], [30, 22, 24, 16, 4]] },

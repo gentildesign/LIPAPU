@@ -26,9 +26,10 @@ import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
 import { boulevard } from './landmarks/boulevard';
+import { ferrisWheel } from './landmarks/wheel';
 import { MatrixList } from './InstancePool';
 import type { Patch } from './Backdrop';
-import type { MapImage, Solid, World, WorldContext } from './World';
+import type { MapImage, Scenes, Solid, World, WorldContext } from './World';
 
 type P2 = [number, number];
 interface AptMeta { icao: string; x: number; z: number; y: number; runways: { n: string; a: P2; b: P2; width: number; surface?: string }[]; taxi: P2[][]; aprons: P2[][]; terminals: P2[][]; hangars: P2[][]; stands: P2[][] }
@@ -41,6 +42,8 @@ interface Meta {
   names: string[];
   districts: { name: string; p: P2[] }[];
   landmarks?: Mark[];
+  /** Bus stops with their names. */
+  stops?: { n: string; x: number; z: number }[];
   signals?: P2[];
   places: { n: string; x: number; z: number }[];
   airports: (AptMeta & { name?: string; ax: number; az: number; bx: number; bz: number })[];
@@ -67,6 +70,7 @@ export class CityWorld implements World {
   readonly signals: World['signals'];
   readonly attribution: string;
   readonly landmarks: World['landmarks'];
+  readonly scenes: Scenes;
   readonly density = 1;
   readonly map: MapImage;
   readonly patch: Patch;
@@ -119,7 +123,10 @@ export class CityWorld implements World {
     this.signals = meta.signals ?? [];
     this.map = { src: dataUrl(`${id}/overview.webp`), x0: -HALF, z0: -HALF, size: HALF * 2 };
     this.sites = (SITES[id] ?? []).map((s) => ({ ...s, x: this.frame.x(s.lon), z: this.frame.z(s.lat) }));
-    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: l.name, x: l.x, z: l.z })), ...this.sites.map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    this.landmarks = [...(meta.landmarks ?? []).filter((l) => l.id !== 'market' && l.id !== 'stadium' && l.name).map((l) => ({ id: l.id, name: l.name, x: l.x, z: l.z })), ...this.sites.filter((s) => s.name).map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z }))];
+    // Parked vehicles and gatherings of the landmarks, in world coordinates, then the bus stops of the map
+    const place = (s: Site & { x: number; z: number }, x: number, z: number): [number, number] => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0); return [s.x + x * c + z * n, s.z - x * n + z * c]; };
+    this.scenes = { cars: this.sites.flatMap((s) => (s.cars ?? []).map(([k, x, z, h]): Scenes['cars'][number] => [k, ...place(s, x, z), h + (s.ang ?? 0)])), crowds: this.sites.flatMap((s) => (s.crowd ?? []).map(([x, z, r, n]): Scenes['crowds'][number] => [...place(s, x, z), r, n])), stops: (meta.stops ?? []).map((p) => [p.x, p.z]) };
     this.patch = { height: (x, z) => gridHeight(this.grid, x, z), tint: (x, z) => { const i = Math.min(63, Math.max(0, Math.floor((x + HALF) / 1024))), j = Math.min(63, Math.max(0, Math.floor((z + HALF) / 1024))), k = (j * 64 + i) * 3, t = this.tint; return [t[k], t[k + 1], t[k + 2]]; } };
   }
   private scene: WorldContext['scene'];
@@ -160,7 +167,8 @@ export class CityWorld implements World {
     this.scatter.density = (x, z) => (this.inPark(x, z, 4) || this.airports.some((a) => a.contains(x, z) && nearRunway(a, x, z)) ? 0 : quarterOf(id, this.district(x, z)).green);
     // Footprints of the hand-made models, wings included
     const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0, rot = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n - ox, lz = dx * n + dz * c - oz, cr = Math.cos(rot), nr = Math.sin(rot); return Math.abs(lx * cr - lz * nr) < w / 2 + m && Math.abs(lx * nr + lz * cr) < d / 2 + m; });
-    this.scatter.avoid = (x, z) => open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5));
+    const kept = (s: Site & { x: number; z: number }, x: number, z: number) => !!s.keep && s.keep.some(([kx, kz, kr]) => (s.x + kx - x) ** 2 + (s.z + kz - z) ** 2 < kr * kr);
+    this.scatter.avoid = (x, z) => open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5) || kept(s, x, z));
     this.scatter.markets = marks.filter((l) => l.id === 'market').map((l) => ({ x: l.x, z: l.z, r: Math.max(l.w, l.d) / 2 }));
     this.roadField.onChunk = (k, c) => { this.scatter.roadChunk(k, c); this.onDeck?.(k, c?.deck ?? null); };
     await breathe();
@@ -176,9 +184,11 @@ export class CityWorld implements World {
       // Only what touches this square kilometre is worth testing against each of its buildings
       const cx = src.x0 + (i + 0.5) * src.size, cz = src.z0 + (j + 0.5) * src.size, touches = (x: number, z: number, r: number) => Math.abs(x - cx) < src.size / 2 + r + 60 && Math.abs(z - cz) < src.size / 2 + r + 60;
       const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
-      return (await load(i, j)).filter((b) => !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      const list = (await load(i, j)).filter((b) => !(b.fictional && (open.some((p) => p(b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      // Largest first: that is what stays when distant squares are thinned out
+      return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
-    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => quarterOf(id, this.district(x, z)));
+    this.buildings = new BuildingField(scene, mats, src, height, roads, () => signMat, q.nearBuildings, q.farBuildings, (x, z) => quarterOf(id, this.district(x, z)), q.level === 'low' ? 0.7 : q.level === 'medium' ? 0.85 : 1);
     this.buildings.onCell = (key, meshes, _x, _z, list) => { const t = Math.floor(key / 64), c = key % 64; this.scatter.cell(src.x0 / 256 + (t % src.nx) * 4 + (c % 4), src.z0 / 256 + Math.floor(t / src.nx) * 4 + Math.floor(c / 4), meshes ? list : null); };
 
     for (const def of this.defs) { const ap = new Airport(scene, mats, def); this.airports.push(ap); this.solids.push(...ap.solids); await breathe(); }
@@ -268,7 +278,7 @@ export class CityWorld implements World {
 
   private async buildLandmarks({ scene, mats }: WorldContext, breathe: () => Promise<void> | null) {
     const M = (n: string) => landmarkMaterial(mats, n), G = new GlowBatch(), t = this.tower;
-    const put = (name: string, kit: Kit, x: number, y: number, z: number, rot: number) => { for (const m of kit.build(name, scene, M)) { m.position.set(x, y, z); m.rotation.y = rot; m.receiveShadows = true; m.freezeWorldMatrix(); this.extra.push(m); } };
+    const put = (name: string, kit: Kit, x: number, y: number, z: number, rot: number, cull = 0) => { for (const m of kit.build(name, scene, M)) { if (cull) m.addLODLevel(cull, null); m.position.set(x, y, z); m.rotation.y = rot; m.receiveShadows = true; m.freezeWorldMatrix(); this.extra.push(m); } };
     if (t) {
       const k = new Kit(), { x, y, z } = t;
       buildEchangeur(k);
@@ -300,8 +310,9 @@ export class CityWorld implements World {
     for (const s of this.sites) {
       const kit = new Kit(), gy = Math.max(s.over ? 0 : -1e9, this.height(s.x, s.z));
       const sc = Math.cos(s.ang ?? 0), sn = Math.sin(s.ang ?? 0);
-      s.build(kit, (x, z) => this.height(s.x + x * sc + z * sn, s.z - x * sn + z * sc) - gy);
-      put('lm_' + s.id, kit, s.x, gy, s.z, s.ang ?? 0);
+      s.build(kit, (x, z) => this.height(s.x + x * sc + z * sn, s.z - x * sn + z * sc) - gy, (x, z) => { const q = this.roads.nearest(s.x + x * sc + z * sn, s.z - x * sn + z * sc, 14, (r) => !r.tunnel && !r.e); return !q || q.dist > q.road.width / 2 + 1.5; });
+      put('lm_' + s.id, kit, s.x, gy, s.z, s.ang ?? 0, s.cull);
+      if (s.wheel) { const w = s.wheel; this.extra.push(...ferrisWheel(scene, M, s.x + w.x * sc + w.z * sn, gy + w.y, s.z - w.x * sn + w.z * sc, w.r, (s.ang ?? 0) + w.head, w.cabins)); }
       for (const [w, d, h, ox = 0, oz = 0, rot = 0] of s.solids ?? []) this.solids.push({ x: s.x + ox * sc + oz * sn, y: gy, z: s.z - ox * sn + oz * sc, w, d, h, ang: -((s.ang ?? 0) + rot) });
       if (s.trees) {
         const T: Record<string, MatrixList> = {};

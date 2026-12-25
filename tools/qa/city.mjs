@@ -4,6 +4,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { open, OUT, sleep } from './browser.mjs';
 export const VIEWS = {
+  // Streets seen from a low aircraft: avenues, jams, stops, squares
+  trafic: [['@-4.34145,15.31400', 60, 150, 26, 2], ['@-4.36520,15.34180', 170, 60, 45, 3], ['@-4.30705,15.29530', 130, 120, 40, 2], ['@-4.30140,15.31750', 120, 200, 40, 6], ['@-4.36700,15.34550', 70, 240, 14, 3], ['@-4.32790,15.26690', 90, 160, 30, 2]],
   // Kinshasa district by district; "@lat,lon" instead of a landmark
   quartiers: [['@-4.3445,15.3045', 420, 160, 170, 5], ['@-4.3885,15.3400', 420, 200, 150, 5], ['@-4.3290,15.2720', 460, 220, 150, 10], ['@-4.3650,15.2480', 560, 200, 190, 10], ['@-4.4150,15.3900', 480, 160, 180, 5], ['@-4.3245,15.3190', 420, 210, 130, 10]],
   // At eye level or just above the roofs
@@ -21,6 +23,10 @@ export const VIEWS = {
   goma: [['chukudu', 260, 200, 70, 6], ['cathedrale', 1800, 180, 420, 200], ['unite', 700, 200, 230, 10]],
   mbujimayi: [['cathedrale', 260, 100, 90, 14], ['bonzola', 620, 200, 210, 6]],
   matadi: [['pont', 900, 80, 240, 60], ['port', 700, 330, 210, 10], ['cathedrale', 420, 330, 160, 15]],
+  // Places known by every Kinois: squares, roundabouts, flyovers
+  lieux1: [['@-4.34145,15.31400', 130, 200, 60, 3], ['@-4.33805,15.30512', 120, 170, 55, 3], ['@-4.33560,15.30340', 260, 200, 90, 8], ['@-4.32424,15.30600', 150, 190, 65, 2], ['@-4.30140,15.31800', 260, 240, 90, 5], ['@-4.38990,15.44590', 260, 215, 60, 8]],
+  lieux3: [['shekinah', 210, 200, 90, 6], ['arena', 190, 150, 90, 8], ['crown', 130, 190, 60, 26], ['jumelles', 330, 200, 90, 50], ['kimpwanza', 120, 200, 45, 5], ['ndjiliville', 210, 140, 60, 6]],
+  lieux2: [['@-4.31090,15.28850', 190, 200, 70, 4], ['@-4.32060,15.27480', 200, 160, 70, 4], ['@-4.32790,15.26690', 180, 200, 70, 4], ['@-4.38940,15.31480', 170, 200, 70, 3], ['@-4.34805,15.30671', 120, 200, 50, 3], ['@-4.38440,15.35970', 260, 200, 80, 4]],
   // Landmarks carried over from the KINSHASA 3D Blender add-on
   kin3d: [['soldat', 45, 200, 14, 5], ['victoire', 75, 30, 22, 9], ['equity', 160, 20, 45, 35], ['sozacom', 230, 190, 70, 50], ['mall', 120, 230, 35, 9], ['cfk', 330, 200, 120, 25], ['aba', 260, 190, 110, 4]],
   kin3dnear: [['soldat', 16, 190, 5, 4], ['victoire', 30, 200, 12, 12], ['equity', 60, 15, 8, 20], ['sozacom', 70, 175, 10, 25], ['mall', 55, 250, 6, 9], ['cfk', 150, 120, 30, 25], ['aba', 70, 180, 12, 4]],
@@ -33,18 +39,19 @@ export const VIEWS = {
 if (process.argv[1]?.endsWith('city.mjs')) {
   const [name, list, time = 'afternoon', weather = 'clear'] = process.argv.slice(2), ids = list.split(','), W = +(process.env.W ?? 800), H = Math.round(W * 0.5625), cells = [], bad = [];
   const cols = 3, queue = ids.map((id) => id), done = {};
-  const one = async (id) => {
-    const c = ['brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
-    done[id] = [];
+  const one = async (key) => {
+    // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    done[key] = [];
     try {
       await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });
-      for (const v of VIEWS[id]) {
+      for (const v of VIEWS[id].slice(from, (to ?? from) + 1)) {
         const ok = await page.evaluate((v) => { const S = window.__SIM__, at = v[0][0] === '@' ? v[0].slice(1).split(',').map(Number) : null, m = at ? { x: (at[1] - 15.33) * 111319.5 * Math.cos((4.345 * Math.PI) / 180), z: (at[0] + 4.345) * 110574 } : S.world.landmarks.find((l) => l.id === v[0]) ?? (S.world[v[0]]?.x ? S.world[v[0]] : null); if (!m) return S.world.landmarks.map((l) => l.id).join(' '); const a = (v[2] * Math.PI) / 180, g = Math.max(0, S.earth.ground(m.x, m.z)), c = S.cam; c.x = m.x + Math.sin(a) * v[1]; c.z = m.z + Math.cos(a) * v[1]; c.y = Math.max(g + v[3], S.earth.ground(c.x, c.z) + 12); c.h = a + Math.PI; c.p = Math.atan2(c.y - g - v[4], v[1]); c.fov = 0.85; return ''; }, v);
         if (ok) { bad.push(`${id}: no ${v[0]} in ${ok}`); continue; }
         await sleep(400);
         await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: 12000 }).catch(() => 0);
         await sleep(+(process.env.WAIT ?? 900));
-        done[id].push(await page.screenshot({ type: 'jpeg', quality: 88 }));
+        done[key].push(await page.screenshot({ type: 'jpeg', quality: 88 }));
       }
     } catch (e) { bad.push(id + ': ' + e.message.slice(0, 200)); }
     for (const e of new Set(errors)) if (!/ERR_ABORTED|404/.test(e)) bad.push(id + ': ' + e.slice(0, 300));

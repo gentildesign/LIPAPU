@@ -106,7 +106,7 @@ export class BuildingField {
   private sharp = false;
   buildingsLoaded = 0;
 
-  constructor(private scene: Scene, private mats: Materials, private src: BuildingSource, private height: Ground, private roads: RoadNetwork | null, private signMat: () => Mesh['material'], private nearR: number, private farR: number, private quarter: (x: number, z: number) => Quarter = () => DEFAULT_QUARTER) {
+  constructor(private scene: Scene, private mats: Materials, private src: BuildingSource, private height: Ground, private roads: RoadNetwork | null, private signMat: () => Mesh['material'], private nearR: number, private farR: number, private quarter: (x: number, z: number) => Quarter = () => DEFAULT_QUARTER, private fill = 1) {
     this.cells = src.size / CELL;
   }
 
@@ -167,7 +167,7 @@ export class BuildingField {
     }
     for (const [d, t] of want) {
       if (t.state !== 2) continue;
-      const n = t.list!.length, cnt = d < 1300 ? n : d < 2600 ? Math.ceil(n * 0.62) : d < 4600 ? Math.ceil(n * 0.32) : Math.ceil(n * 0.14);
+      const n = t.list!.length, cnt = Math.ceil(n * (d < 1300 ? 1 : (d < 2600 ? 0.82 : d < 4600 ? 0.5 : 0.24) * this.fill));
       if ((t.dirty || cnt !== t.farCount) && budgetLeft) {
         this.buildFar(t, cnt);
         if (performance.now() - t0 > budgetMs * 1.5) budgetLeft = false;

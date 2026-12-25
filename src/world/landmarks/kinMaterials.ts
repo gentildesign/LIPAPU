@@ -2,6 +2,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { hex, type Materials } from '@/engine/Materials';
 import { atmo } from '@/weather/atmosphere';
+import { posterTexture } from './posters';
 
 /**
  * Surfaces of the Kinshasa landmarks taken from the KINSHASA 3D Blender add-on: façades with a grid of windows
@@ -172,6 +173,66 @@ function bandedStone(M: Materials): PBRMaterial {
   });
 }
 
+/** Sheet-metal: vertical ribs every 20 cm, streaks of dust and a little rust near the edges. */
+function ribbed(M: Materials, key: string, color: string): PBRMaterial {
+  return M.pbr(key + TAG, '#ffffff', 0.55, 0.25, (m) => {
+    const S = 256, A = canvas(M, key + 'A', S, S), r = rnd(key.length * 31 + color.charCodeAt(1));
+    A.c.fillStyle = color;
+    A.c.fillRect(0, 0, S, S);
+    for (let i = 0; i < 10; i++) { const g = A.c.createLinearGradient((i * S) / 10, 0, ((i + 1) * S) / 10, 0); g.addColorStop(0, 'rgba(0,0,0,0.26)'); g.addColorStop(0.35, 'rgba(255,255,255,0.16)'); g.addColorStop(0.7, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.26)'); A.c.fillStyle = g; A.c.fillRect((i * S) / 10, 0, S / 10, S); }
+    for (let i = 0; i < 26; i++) { A.c.fillStyle = `rgba(${r() < 0.4 ? '104,58,34' : '150,132,104'},${0.05 + r() * 0.13})`; A.c.fillRect(r() * S, r() * S, 4 + r() * 16, 30 + r() * 120); }
+    grain(A.c, S, S, r, 1800, 0.1);
+    A.t.uScale = A.t.vScale = 0.5;
+    A.t.update(true);
+    m.albedoTexture = A.t;
+    m.backFaceCulling = false;
+    m.twoSidedLighting = true;
+    own(M, m, [A.t]);
+  });
+}
+
+/** Slabs, tiles, blocks or paving: a grid of `w` by `h` metres with dark joints and uneven tones. */
+function panels(M: Materials, key: string, color: string, joint: string, w: number, h: number, rough = 0.85): PBRMaterial {
+  return M.pbr(key + TAG, '#ffffff', rough, rough < 0.5 ? 0.4 : 0, (m) => {
+    const S = 512, n = 6, A = canvas(M, key + 'A', S, S), r = rnd(key.length * 57 + 7), q = S / n;
+    A.c.fillStyle = joint;
+    A.c.fillRect(0, 0, S, S);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { A.c.fillStyle = color; A.c.fillRect(i * q + 2, j * q + 2, q - 4, q - 4); A.c.fillStyle = r() < 0.5 ? `rgba(0,0,0,${r() * 0.12})` : `rgba(255,255,255,${r() * 0.12})`; A.c.fillRect(i * q + 2, j * q + 2, q - 4, q - 4); }
+    grain(A.c, S, S, r, 7000, 0.1);
+    A.t.uScale = 1 / (n * w);
+    A.t.vScale = 1 / (n * h);
+    A.t.update(true);
+    m.albedoTexture = A.t;
+    own(M, m, [A.t]);
+  });
+}
+
+/** Beaten earth or wet concrete: soft dark stains over a base colour; `size` metres per repeat. */
+function mottled(M: Materials, key: string, color: string, stain: string, rough: number, size: number): PBRMaterial {
+  return M.pbr(key + TAG, '#ffffff', rough, 0, (m) => {
+    const S = 512, A = canvas(M, key + 'A', S, S), r = rnd(key.length * 91 + 3);
+    A.c.fillStyle = color;
+    A.c.fillRect(0, 0, S, S);
+    for (let i = 0; i < 44; i++) { const x = r() * S, y = r() * S, R = 20 + r() * 80; for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { const g = A.c.createRadialGradient(x + ox, y + oy, 1, x + ox, y + oy, R); g.addColorStop(0, stain + '55'); g.addColorStop(1, stain + '00'); A.c.fillStyle = g; A.c.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R); } }
+    grain(A.c, S, S, r, 9000, 0.14, 4);
+    A.t.uScale = A.t.vScale = 1 / size;
+    A.t.update(true);
+    m.albedoTexture = A.t;
+    own(M, m, [A.t]);
+  });
+}
+
+/** Sheet of invented advertisements, lit at night. */
+function posters(M: Materials): PBRMaterial {
+  return M.pbr('kAffiches' + TAG, '#ffffff', 0.6, 0, (m) => {
+    const t = posterTexture(M);
+    m.albedoTexture = t;
+    m.emissiveTexture = t;
+    m.emissiveColor = hex('#ffffff');
+    own(M, m, [t], () => { m.emissiveIntensity = 0.06 + atmo.night * 0.6; });
+  });
+}
+
 /** Materials of the Kinshasa landmarks, or null for a name they do not define. */
 export function kinMaterial(M: Materials, n: string): PBRMaterial | null {
   switch (n) {
@@ -196,6 +257,54 @@ export function kinMaterial(M: Materials, n: string): PBRMaterial | null {
     case 'toleBrune': return M.pbr('kToleBrune' + TAG, '#8c4a32', 0.7, 0.2, (m) => { const t = M.texture('iron').clone(); t.uScale = t.vScale = 0.22; m.albedoTexture = t; m.onDisposeObservable.addOnce(() => t.dispose()); });
     case 'blancMat': return M.pbr('kBlancMat', '#e8e6e0', 0.75);
     case 'cfkAilettes': return M.pbr('kCfkAil', '#ece3cf', 0.55);
+    case 'facOnatra': return facade(M, 'kFacOnatra', { wall: '#e0d0a6', dirt: '#8e7c58', glass: '#2c3a42', frame: '#cbb98e', fu: 0.44, fv: 0.56, sill: 0.24, bay: 2.4, floor: 3.6, mullion: false, seed: 21 });
+    case 'facCulturel': return facade(M, 'kFacCulturel', { wall: '#b98f66', dirt: '#6e5236', glass: '#2a2622', frame: '#8d6845', fu: 0.7, fv: 0.8, sill: 0.06, bay: 4.2, floor: 4.6, seed: 23 });
+    case 'facCrown': return facade(M, 'kFacCrown', { wall: '#a7a197', dirt: '#6f6a62', glass: '#26323a', frame: '#8b867d', fu: 0.94, fv: 0.6, sill: 0.22, bay: 1.6, floor: 3.65, mullion: false, seed: 27 });
+    case 'facCrownBas': return facade(M, 'kFacCrownB', { wall: '#dccaa0', dirt: '#97845c', glass: '#24303a', frame: '#c3b088', fu: 0.5, fv: 0.62, sill: 0.16, bay: 3.2, floor: 4.5, seed: 29 });
+    case 'facCreme': return facade(M, 'kFacCreme', { wall: '#e0c98f', dirt: '#a08a58', glass: '#2b343a', frame: '#f0e6c8', fu: 0.46, fv: 0.46, sill: 0.28, bay: 2.9, floor: 3.1, seed: 33 });
+    case 'betonBrut': return M.pbr('kBetonBrut', '#a59c88', 0.92);
+    case 'dalleSale': return mottled(M, 'kDalle', '#8d8779', '#4c483f', 0.95, 24);
+    case 'toitSale': return mottled(M, 'kToitS', '#a7a297', '#6f6a5f', 0.95, 30);
+    case 'paveClair': return panels(M, 'kPaveClair', '#b7ae9e', '#8f8676', 0.6, 0.6);
+    case 'bitume': return mottled(M, 'kBitume', '#4a4845', '#2f2d2b', 0.95, 22);
+    case 'terreBattue': return mottled(M, 'kTerreB', '#a9865c', '#8a6a46', 0.97, 18);
+    case 'panneauBeton': return panels(M, 'kPanneau', '#cfc8b8', '#a79f8e', 5.2, 4.4);
+    case 'carreaux': return panels(M, 'kCarreaux', '#a9acac', '#85898a', 1.8, 1.2);
+    case 'parpaing': return panels(M, 'kParpaing', '#a8a196', '#87817a', 0.42, 0.21);
+    case 'paveRose': return panels(M, 'kPaveRose', '#b98f7e', '#96705f', 0.5, 0.5);
+    case 'paveMauve': return panels(M, 'kPaveMauve', '#8b7779', '#705e62', 0.4, 0.4);
+    case 'solaire': return panels(M, 'kSolaire', '#1a2444', '#8e98ab', 1.05, 0.55, 0.25);
+    case 'bacheBleue': return ribbed(M, 'kBacheB', '#1f4fb4');
+    case 'bacheGrise': return ribbed(M, 'kBacheG', '#9aa1a6');
+    case 'toleBleue': return ribbed(M, 'kToleB', '#2a72c4');
+    case 'toleRouge': return ribbed(M, 'kToleR', '#b8463e');
+    case 'toleVerte': return ribbed(M, 'kToleV', '#2f9a68');
+    case 'toleOrange': return ribbed(M, 'kToleO', '#e07a24');
+    case 'contO': return ribbed(M, 'kContO', '#c9541d');
+    case 'contB': return ribbed(M, 'kContB', '#1f5296');
+    case 'contV': return ribbed(M, 'kContV', '#2d7d54');
+    case 'contR': return ribbed(M, 'kContR', '#96281f');
+    case 'contG': return ribbed(M, 'kContG', '#7d8387');
+    case 'orange': return M.pbr('kOrange', '#de7a20', 0.55);
+    case 'orangeF': return M.pbr('kOrangeF', '#c4620f', 0.6);
+    case 'ocreBrun': return M.pbr('kOcreBrun', '#8a5f3d', 0.8);
+    case 'jauneOcre': return M.pbr('kJauneOcre', '#b98a1e', 0.6);
+    case 'pierreG': return M.pbr('kPierreG', '#8f8d88', 0.8);
+    case 'rouille': return M.pbr('kRouille', '#6b3a22', 0.9);
+    case 'bois': return M.pbr('kBois', '#6e4d31', 0.9);
+    case 'violet': return M.pbr('kViolet', '#6b2c8c', 0.5);
+    case 'grueJaune': return M.pbr('kGrueJ', '#dba414', 0.5, 0.2);
+    case 'grueRouge': return M.pbr('kGrueR', '#c22f26', 0.5, 0.2);
+    case 'plastB': return M.pbr('kPlastB', '#1f66b8', 0.55);
+    case 'plastR': return M.pbr('kPlastR', '#c5362c', 0.55);
+    case 'plastJ': return M.pbr('kPlastJ', '#e3b21f', 0.55);
+    case 'plastV': return M.pbr('kPlastV', '#2f8f4e', 0.55);
+    case 'plastO': return M.pbr('kPlastO', '#dd6f22', 0.55);
+    case 'parasolJ': return M.pbr('kParJ', '#e8c02a', 0.75);
+    case 'parasolV': return M.pbr('kParV', '#2f9b57', 0.75);
+    case 'parasolO': return M.pbr('kParO', '#e5762a', 0.75);
+    case 'parasolRose': return M.pbr('kParP', '#d9578f', 0.75);
+    case 'affiches': case 'enseigne': return posters(M);
     default: return null;
   }
 }

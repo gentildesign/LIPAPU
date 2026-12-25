@@ -8,6 +8,7 @@ import type { RoadNetwork } from './RoadNetwork';
 import type { RoadField } from './RoadField';
 import type { BuildingField } from './Buildings';
 import type { Airport } from './Airport';
+import type { ActorKind } from '@/traffic/actors';
 
 export interface Solid {
   x: number;
@@ -33,6 +34,13 @@ export interface MapImage {
   size: number;
 }
 
+/** Fixed street scenes of a city. */
+export interface Scenes {
+  cars: [ActorKind, number, number, number][];
+  crowds: [number, number, number, number][];
+  stops: [number, number][];
+}
+
 /** What gameplay needs from any environment. */
 export interface World {
   readonly id: WorldId;
@@ -50,6 +58,8 @@ export interface World {
   readonly landmarks: { id: string; name: string; x: number; z: number }[];
   /** Traffic light positions from the map. */
   readonly signals: [number, number][];
+  /** Fixed street scenes: parked vehicles (kind, x, z, heading), gatherings (x, z, radius, people) and bus stops. */
+  readonly scenes?: Scenes;
   /** Extra solid volumes (landmarks, hangars). */
   readonly solids: Solid[];
   /** Playable radius around the origin; Infinity where the Earth goes on. */

@@ -45,6 +45,7 @@ export function landmarkMaterial(M: Materials, n: string): PBRMaterial {
     case 'terre': return M.pbr('lTerre', '#a4593c', 0.85);
     case 'dome': return M.lamp('lDome', '#8fd0ff', () => 0.05 + atmo.night * 0.9);
     case 'domeV': return M.pbr('lDomeV', '#c8d4d8', 0.25, 0.2, (m) => { m.emissiveColor = hex('#9adcff'); M.scene.onBeforeRenderObservable.add(() => { m.emissiveIntensity = atmo.night * 0.7; }); });
+    case 'facTour': return M.pbr('lFacTour', '#1d2a34', 0.2, 0.4, (m) => { m.emissiveColor = hex('#ffdca0'); M.scene.onBeforeRenderObservable.add(() => { m.emissiveIntensity = atmo.night * 0.2; }); });
     case 'rouge': return M.pbr('lRouge', '#a8241c', 0.55);
     case 'vert': return M.pbr('lVert', '#2f7a3d', 0.7);
     case 'lave': return M.pbr('lLave', '#2c2825', 0.95);

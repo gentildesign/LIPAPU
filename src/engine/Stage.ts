@@ -30,6 +30,9 @@ export class Stage {
   readonly sun: DirectionalLight;
   readonly q: QualityProfile;
   private csm: CascadedShadowGenerator | null = null;
+  /** Height of the viewer above the ground: shadows reach further from the air. */
+  agl = 0;
+  private reach = 0;
   private scale = 1;
   private fps = 60;
   private hold = 0;
@@ -114,6 +117,7 @@ export class Stage {
         return o;
       };
       this.csm = g;
+      this.reach = this.q.shadowDistance;
     }
     this.applyScale();
   }
@@ -177,6 +181,14 @@ export class Stage {
     else if (this.fps > 58 && this.scale < 1) { this.scale = clamp(this.scale + 0.05, 0.55, 1); this.hold = 6; this.applyScale(); }
   }
 
+  /** From an aircraft the whole view lies further away: the shadow map follows, coarser but complete. */
+  private stretch() {
+    const q = this.q, want = clamp(q.shadowDistance + Math.max(0, this.agl - 12) * 3.4, q.shadowDistance, q.shadowFar);
+    if (!this.csm || Math.abs(want - this.reach) < this.reach * 0.07) return;
+    this.reach = want;
+    this.csm.shadowMaxZ = want;
+  }
+
   /** Shadow casters near the camera, refreshed a few times per second. */
   private refreshCasters(dt: number) {
     this.castT -= dt;
@@ -184,7 +196,7 @@ export class Stage {
     if (!this.csm || (this.castT > 0 && n === this.castN)) return;
     this.castT = 0.3;
     this.castN = n;
-    const L = this.castList, c = this.camera.position, R = this.q.shadowDistance * 1.35 + 40, was = L.length;
+    const L = this.castList, c = this.camera.position, R = this.reach * 1.2 + 40, was = L.length;
     // Written in place without the observed array methods
     let k = 0;
     for (const m of this.scene.meshes) {
@@ -198,6 +210,7 @@ export class Stage {
 
   update(dt: number) {
     this.adapt(dt);
+    this.stretch();
     this.refreshCasters(dt);
     this.sky.update(dt);
     if (atmo.weather === 'storm') {

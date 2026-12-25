@@ -7,6 +7,7 @@ import { RawTexture3D } from '@babylonjs/core/Materials/Textures/rawTexture3D';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { atmo } from '@/weather/atmosphere';
 import { overcast } from '@/weather/Sky';
@@ -103,17 +104,17 @@ void main(){
   // Middle of a depth texel: at half size the coordinates fall between two of them, and rounding would draw stripes
   vec2 u0=(floor(vUV/px+0.25)+0.5)*px;
   float d0=texture2D(depthSampler,u0).r; float z=d0<=0.?60000.:viewZ(d0);
-  if(z>500.){ gl_FragColor=vec4(1.); return; }
+  if(z>1400.){ gl_FragColor=vec4(1.); return; }
   vec3 P=rayDir(u0)*z;
   vec3 dx=posAt(u0+vec2(px.x,0.))-P, dx2=P-posAt(u0-vec2(px.x,0.)); if(dot(dx2,dx2)<dot(dx,dx)) dx=dx2;
   vec3 dy=posAt(u0+vec2(0.,px.y))-P, dy2=P-posAt(u0-vec2(0.,px.y)); if(dot(dy2,dy2)<dot(dy,dy)) dy=dy2;
   vec3 N=normalize(cross(dy,dx)); if(dot(N,P)>0.) N=-N;
-  float R=mix(0.9,3.2,smoothstep(5.,60.,z)); float rs=min(fscale*R/z,0.16);
+  float R=mix(0.9,3.2,smoothstep(5.,60.,z))+4.8*smoothstep(60.,420.,z); float rs=min(fscale*R/z,0.16);
   // Sixteen turns laid out on 4x4 texels, which the box filter of the composite averages away
   float a0=(bayer2(gl_FragCoord.xy*0.5)*0.25+bayer2(gl_FragCoord.xy))*6.2831; float ao=0.;
   for(int i=0;i<11;i++){ float f=(float(i)+0.5)/11.; float a=a0+f*6.2831*3.; vec2 o=vec2(cos(a),sin(a))*rs*f; o.x*=px.x/px.y; vec2 us=(floor((u0+o)/px)+0.5)*px; vec3 v=posAt(us)-P; float vv=dot(v,v); float vn=dot(v,N)-0.012*z*0.12-0.02; ao+=max(vn,0.)/(vv+0.05)*smoothstep(R*R*1.6,0.,vv)*R; }
   ao=clamp(1.-ao*2.1/11.,0.,1.);
-  gl_FragColor=vec4(mix(ao,1.,smoothstep(260.,500.,z)));
+  gl_FragColor=vec4(mix(ao,1.,smoothstep(700.,1400.,z)));
 }`;
 
 Effect.ShadersStore['usimComposeFragmentShader'] = `
@@ -266,6 +267,13 @@ export class PostStack {
     const ip = scene.imageProcessingConfiguration;
     ip.toneMappingEnabled = true;
     ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    // Film-like grade: richer colours, warm lights against cool shadows
+    const cc = new ColorCurves();
+    cc.globalSaturation = 26;
+    cc.highlightsHue = 38; cc.highlightsDensity = 16; cc.highlightsSaturation = 6;
+    cc.shadowsHue = 218; cc.shadowsDensity = 22; cc.shadowsSaturation = 10;
+    ip.colorCurvesEnabled = true;
+    ip.colorCurves = cc;
     ip.vignetteEnabled = true;
     ip.vignetteWeight = 1.1;
     ip.vignetteStretch = 0.6;
@@ -277,7 +285,7 @@ export class PostStack {
   applyExposure() {
     const ip = this.scene.imageProcessingConfiguration;
     ip.exposure = atmo.exposure;
-    ip.contrast = atmo.weather === 'fog' ? 1.05 : 1.16;
+    ip.contrast = atmo.weather === 'fog' ? 1.08 : 1.3;
   }
 
   private attachDepth() {

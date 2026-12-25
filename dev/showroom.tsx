@@ -1,4 +1,5 @@
 // Development page: looks at one city, one aircraft or the crowd models without starting the game.
+// ?life=1 adds traffic and people
 // ?c=<city> &m=<aircraft id|crowd> &l=<livery> &t=<time> &w=<weather> &s=<stand index> &ab=<afterburner> &gear=0 &flaps=1
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import { createTelemetry, type CameraMode, type WorldId } from '@/core/types';
@@ -7,7 +8,8 @@ import { createEngine } from '@/engine/RenderEngine';
 import { Stage } from '@/engine/Stage';
 import { Earth } from '@/game/Earth';
 import { FRAMES } from '@/nav/airports';
-import { buildActor, buildPerson, type ActorKind } from '@/traffic/actors';
+import { buildActor, buildLite, buildPerson, type ActorKind } from '@/traffic/actors';
+import { StreetLife } from '@/traffic/StreetLife';
 import { isFighter, vehicleById } from '@/vehicles/catalog';
 import { AirlinerModel } from '@/vehicles/models/airliner';
 import { FighterModel } from '@/vehicles/models/fighter';
@@ -37,7 +39,7 @@ void (async () => {
   const crowds: Crowd[] = [];
   if (show === 'crowd') {
     const tm = trafficMaterial(st.mats), pm = peopleMaterial(st.mats), at = (r: number, q: number) => [O.x + Math.cos(O.h) * r + Math.sin(O.h) * q, O.z - Math.sin(O.h) * r + Math.cos(O.h) * q];
-    (['sedan', 'taxi', 'suv', 'minibus', 'truck', 'moto', 'bus'] as ActorKind[]).forEach((k, i) => { const c = new Crowd(buildActor(k).mesh('tr_' + k, st.scene, tm), 4); c.begin(); const [x, z] = at(i * 3.6 - 11, 0); const q = c.add(x, O.y, z, O.h + 0.5); c.a.set([0.6, 0.42, 0.02, 0.3], q * 4); c.b.set([0.02, 0.1, 0.4, 0], q * 4); c.c.set([1, 1, 0, 1], q * 4); c.end(); crowds.push(c); });
+    ([...(['sedan', 'taxi', 'suv', 'minibus', 'truck', 'moto', 'bus', 'tuk', 'tanker', 'dumper'] as ActorKind[])]).flatMap((k) => [[k, 0], [k, 1]] as [ActorKind, number][]).forEach(([k, lite], j) => { const i = j / 2; const c = new Crowd((lite ? buildLite(k) : buildActor(k)).mesh('tr_' + k + lite, st.scene, tm), 4); c.begin(); const [x, z] = at(Math.floor(i) * 3.6 - 16, lite ? -14 : 0); const q = c.add(x, O.y, z, O.h + 0.5); c.a.set([0.6, 0.42, 0.02, 0.3], q * 4); c.b.set([0.02, 0.1, 0.4, 0], q * 4); c.c.set([1, 1, 0, 1], q * 4); c.end(); crowds.push(c); });
     for (const d of [false, true]) { const c = new Crowd(buildPerson(d, 0).mesh('pp_' + d, st.scene, pm), 12); c.begin(); for (let i = 0; i < 6; i++) { const [x, z] = at(i * 1.1 - 4 + (d ? 0.5 : 0), 6); const q = c.add(x, O.y, z, O.h + (i % 2 ? 0.3 : 1.2)); c.a.set([[0.5, 0.05, 0.04], [0.8, 0.8, 0.75], [0.04, 0.2, 0.5], [0.7, 0.4, 0.03], [0.05, 0.3, 0.15], [0.3, 0.08, 0.3]][i].concat(i / 5), q * 4); c.b.set([0.03, 0.04, 0.08, d ? 1 : 0], q * 4); c.c.set([i * 1.3, i < 4 ? 1 : 0, i === 5 ? 1 : 0, 0], q * 4); } c.end(); crowds.push(c); }
   }
   /** Outside view: distance, angle from the nose, camera height, target height. */
@@ -48,10 +50,13 @@ void (async () => {
   const cabin = (along = 0.2, h = Math.PI, pit = 0.08) => { const q = model instanceof AirlinerModel ? model.cabin : null; if (q) seat([q.x, q.y, q.z0 + (q.z1 - q.z0) * along], 'cabin', h, pit, 1.02); };
   const look = (k: 'wing' | 'gear') => { if (!(model instanceof AirlinerModel)) return; const { p: a, to: b } = model[k], x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2]; seat(a, k, Math.atan2(x, z), -Math.atan2(y, Math.hypot(x, z)), 0.95); };
   Object.assign(window, { __SIM__: { st, earth, world, cam, engine, orbit, eye, cabin, look, model, tel, O } });
+  // ?life=1 runs the streets as in flight
+  const life = p.get('life') ? new StreetLife(st, world) : null;
   const loop = () => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     model?.update(dt, tel, { pitch: 0, roll: 0, yaw: 0 });
     earth.draw(cam.x, cam.y, cam.z, 12);
+    life?.update(dt, cam.x, cam.y, cam.z, 0, 0);
     st.camera.position.set(cam.x, cam.y, cam.z);
     st.camera.fov = cam.fov;
     Quaternion.RotationYawPitchRollToRef(cam.h, cam.p, 0, st.camera.rotationQuaternion!);
