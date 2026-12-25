@@ -89,6 +89,7 @@ function lorry(b: Baked, zf: number, zr: number) {
   }
   b.to(DARK).box(0, 0.5, zf - 0.02, 2.3, 0.24, 0.16);
   b.to(DARK).box(0, 0.62, (zf - 1.8 + zr) / 2, 0.9, 0.22, zf - 1.8 - zr);
+  plates(b, zf + 0.06, zr, 0.56);
 }
 
 const cache = new Map<string, Baked>();
@@ -98,6 +99,12 @@ export function buildActor(kind: ActorKind): Baked {
   const b = make(kind);
   cache.set(kind, b);
   return b;
+}
+/** Rear and front number plates, and a bumper behind the bodies that have none. */
+function plates(b: Baked, zf: number, zr: number, y: number, bumper = 0) {
+  const st: Style = { c: '#d9dcd2', r: 0.55 }, ink: Style = { c: '#20304f', r: 0.6 };
+  if (bumper) { b.to(DARK).box(0, 0.36, zr - 0.05, bumper, 0.17, 0.12); b.to(DARK).box(0, 0.62, zr - 0.012, 0.014, 1.5, 0.014); }
+  for (const [z, s] of [[zr - (bumper ? 0.12 : 0.03), -1], [zf + 0.03, 1]]) { b.to(st).box(0, y, z, 0.48, 0.12, 0.012); for (let i = 0; i < 6; i++) b.to(ink).box(-0.18 + i * 0.072, y + 0.03, z + s * 0.007, 0.04, 0.06, 0.004); }
 }
 function make(kind: ActorKind): Baked {
   switch (kind) {
@@ -130,6 +137,7 @@ function make(kind: ActorKind): Baked {
       for (const s of [-1, 1]) b.to(DARK).tube([[s * 0.62, H + 0.12, 1.2], [s * 0.62, H + 0.12, -2.2]], 0.02, 5);
       for (const z of [1.1, 0.1, -0.9, -1.9]) b.to(DARK).box(0, H, z, 1.26, 0.1, 0.03);
       b.to({ c: '#8c6b43', r: 0.95 }).box(0.1, H + 0.1, -0.3, 0.9, 0.34, 0.9); b.to({ c: '#2a5a8a', r: 0.9 }).box(-0.15, H + 0.1, -1.35, 0.8, 0.26, 0.8);
+      plates(b, zf + 0.03, zr, 0.4, 1.72);
       wheels(b, 0.35, 0.22, W - 0.085, zf - 0.95, [zr + 1.05]);
       return b;
     }
@@ -209,6 +217,7 @@ function make(kind: ActorKind): Baked {
         b.to(HEAD).box(s * 0.9, 0.72, zf, 0.4, 0.17, 0.06); b.to(TAIL).box(s * 1.02, 0.95, -zf, 0.2, 0.36, 0.05); b.to(s < 0 ? INDL : INDR).box(s * 1.13, 0.74, zf - 0.03, 0.1, 0.13, 0.08); b.to(s < 0 ? INDL : INDR).box(s * 1.02, 1.36, -zf, 0.2, 0.13, 0.05); b.to(DARK).box(s * (hw + 0.18), 1.7, zf + 0.12, 0.22, 0.42, 0.1);
       }
       for (const s of [-1, 1]) for (const z of [3.1, -2.8]) b.to(DARK).drum([s * (hw - 0.3), 0.48, z], [s * (hw + 0.008), 0.48, z], [[0, 0], [0, 0.58], [1, 0.58], [1, 0]], 20);
+      plates(b, zf, -zf, 0.4, 2.3);
       wheels(b, 0.48, 0.28, hw - 0.12, 3.1, [-2.8], 16, true);
       return b;
     }

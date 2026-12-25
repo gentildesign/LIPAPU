@@ -130,12 +130,21 @@ export function trafficMaterial(M: Materials): PBRMaterial {
     new SurfacePlugin(m, {
       name: 'traffic',
       attributes: { aBase: 'vec3', aPart: 'vec4', aRig: 'vec4', iA: 'vec4', iB: 'vec4', iC: 'vec4' },
-      varyings: ['vec3 vBase', 'vec4 vPart', 'vec4 vLamp'],
+      varyings: ['vec3 vBase', 'vec4 vPart', 'vec4 vLamp', 'vec4 vSpot'],
+      functions: NOISE,
       uniforms: ['tN'],
       bind: (set) => set('tN', atmo.night, atmo.wetness, 0, 0),
       vertexPosition: `if(aRig.w>-0.5){ vec3 d=positionUpdated-aRig.xyz; float a=iB.w, c=cos(a), s=sin(a); d.yz=vec2(d.y*c-d.z*s, d.y*s+d.z*c); if(aRig.w>0.5){ float t=iA.w, ct=cos(t), st=sin(t); d.xz=vec2(d.x*ct+d.z*st, d.z*ct-d.x*st); } positionUpdated=aRig.xyz+d; }`,
-      vertex: 'vBase = aPart.x<0.5?aBase:(aPart.x<1.5?iA.rgb:iB.rgb); vPart=aPart; vLamp=iC;',
+      vertex: 'vBase = aPart.x<0.5?aBase:(aPart.x<1.5?iA.rgb:iB.rgb); vPart=aPart; vLamp=iC; vSpot=vec4(position, abs(normal.x));',
       surface: `{ surfaceAlbedo=vBase; gRough=vPart.y*mix(1.,0.75,tN.y); gMetal=vPart.z; float id=floor(vPart.w+0.5); vec3 e=vec3(0.);
+        // Working vehicles: red dust thrown up from the road, dusty roofs, faded paint, gaps around the doors
+        float far=length(vPositionW-vEyePosition.xyz);
+        if(id<0.5||(id>5.5&&id<6.5)||id>9.5){ vec3 q=vSpot.xyz; float n=sn2(q.zy*vec2(1.7,3.1)+q.x*2.3), body=step(0.5,vPart.x), glass=step(5.5,id);
+          float low=1.-smoothstep(0.25,1.15,q.y+(n-0.5)*0.7), top=smoothstep(0.6,0.95,normalW.y)*(0.35+0.5*n), dust=clamp(max(low*0.62,top*0.42),0.,1.)*mix(1.,0.45,glass)*(1.-tN.y*0.5);
+          surfaceAlbedo=mix(surfaceAlbedo,vec3(dot(surfaceAlbedo,vec3(0.3,0.59,0.11))),(0.12+0.7*dust)*body)*mix(1.,0.84+0.2*n,body);
+          surfaceAlbedo=mix(surfaceAlbedo,vec3(0.235,0.135,0.075),dust*(0.35+0.65*max(body,glass))); gRough=mix(gRough,0.92,dust); gMetal*=1.-dust;
+          float px=max(fwidth(q.z),0.0005), gap=abs(fract(q.z/1.06+0.36)-0.5)*1.06, seam=(1.-smoothstep(0.006,0.006+px*1.5,gap))*min(1.,0.012/px)*step(0.8,vSpot.w)*step(0.36,q.y)*step(q.y,1.6);
+          surfaceAlbedo*=1.-0.7*seam*body*(1.-smoothstep(30.,60.,far)); }
         if(id>0.5){ if(id<1.5) e=vec3(1.0,0.93,0.8)*vLamp.w*7.; else if(id<2.5) e=vec3(1.0,0.03,0.015)*(vLamp.w*0.9+vLamp.x*4.); else if(id<3.5) e=vec3(1.0,0.4,0.03)*vLamp.y*5.; else if(id<4.5) e=vec3(1.0,0.4,0.03)*vLamp.z*5.; else if(id<5.5) e=vec3(1.0,0.75,0.3)*tN.x*1.6; else if(id<6.5) e=vec3(1.0,0.8,0.55)*tN.x*0.012; else if(id<7.5) e=vec3(1.0,0.04,0.02)*vLamp.x*7.; else if(id<8.5) e=vec3(1.0,0.45,0.03)*vLamp.y*7.; else if(id<9.5) e=vec3(0.05,1.0,0.35)*vLamp.z*5.; else e=vec3(1.0,0.8,0.55)*tN.x*0.13; }
         gEmis=e; }`,
     });
