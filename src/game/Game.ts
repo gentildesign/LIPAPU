@@ -85,7 +85,7 @@ export class Game {
 
   private listen() {
     const c = this.canvas;
-    window.addEventListener('resize', () => this.engine?.resize());
+    window.addEventListener('resize', () => { this.engine?.resize(); this.stage?.applyScale(); });
     // Browsers only allow sound after a gesture
     const wake = () => { audio.unlock(); if (ui.get().screen === 'menu') audio.setMusic(true); };
     for (const e of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(e, wake, { passive: true });

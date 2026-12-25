@@ -20,6 +20,8 @@ const casters = new WeakSet<AbstractMesh>();
 export const castShadow = (...m: AbstractMesh[]) => m.forEach((x) => casters.add(x));
 const CAST = /^(cell_|mango_|shade_|palm_|flame_|jacaranda_|banana_|oilpalm_|tall_|acacia_|stall_|umb_|lampN_|lm_|echangeur_|airport_|deck_|kerb_)/;
 
+/** Pixels drawn at least, as far as the screen has them. */
+const SHARP = { low: 0.62e6, medium: 1.15e6, high: 2.1e6, ultra: 2.6e6 };
 /** One rendered scene: camera, sun, sky, shadows, post-processing and adaptive resolution. */
 export class Stage {
   readonly scene: Scene;
@@ -163,9 +165,13 @@ export class Stage {
     return this.scale;
   }
 
-  private applyScale() {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.q.level === 'low' ? 1 : 1.5);
-    this.engine.setHardwareScalingLevel(1 / (dpr * this.q.scale * settings.get().renderScale * this.scale));
+  /** Called again when the window changes size. */
+  applyScale() {
+    const real = window.devicePixelRatio || 1, c = this.engine.getRenderingCanvas(), area = (c?.clientWidth || 1280) * (c?.clientHeight || 720);
+    // A phone packs three pixels into one point of the page: counting points alone would leave a blurred picture on a small, sharp screen
+    const least = Math.min(real, Math.sqrt(SHARP[this.q.level] / area));
+    const px = Math.max(Math.min(real, this.q.level === 'low' ? 1 : 1.5) * this.q.scale, least);
+    this.engine.setHardwareScalingLevel(1 / (px * settings.get().renderScale * this.scale));
   }
 
   /** Lowers internal resolution when the GPU cannot keep up, and restores it when there is headroom. */
