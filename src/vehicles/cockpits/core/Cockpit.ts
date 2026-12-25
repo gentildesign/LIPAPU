@@ -1,4 +1,5 @@
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -91,6 +92,8 @@ export class Panel {
   private Y = 0;
   private k = 1;
   atlas: Atlas | null = null;
+  /** Controls and lettering of the panel drawn larger than life (overhead panels, read from a distance). */
+  zoom = 1;
   /** Openings cut in the plate (x, y, w, h): displays and dials sit in them, so that no two surfaces ever lie
    *  a fraction of a millimetre apart (far from the world origin the GPU cannot tell such surfaces apart). */
   readonly holes: [number, number, number, number][] = [];
@@ -133,8 +136,10 @@ export class Panel {
   readonly pending: { fn: (c: C2) => void; glow: boolean }[] = [];
   /** Lettering; `size` is the height of the capitals in metres. */
   text(x: number, y: number, s: string, size = 0.0032, o: TextOpt = {}) {
+    // Small lettering is drawn larger than on the real panels: a screen shows far less detail than an eye at half a metre
+    const cap = size * this.zoom * (size < 0.0018 ? 1.42 : size < 0.0024 ? 1.34 : size < 0.0034 ? 1.2 : 1);
     this.op((c) => {
-      const f = size * this.k * 1.38;
+      const f = cap * this.k * 1.38;
       c.font = `${o.italic ? 'italic ' : ''}${o.weight ?? 600} ${f}px ${o.font ?? FONT}`;
       c.textAlign = o.align ?? 'center';
       c.textBaseline = 'middle';
@@ -286,6 +291,8 @@ export abstract class Cockpit implements CockpitApi {
   private visible = true;
   private dome: PointLight | null = null;
   private flood: PointLight | null = null;
+  /** Daylight that comes in through the windows and bounces around the cab. */
+  private fill: HemisphericLight | null = null;
   private own: Mesh[] = [];
   private lates: (() => void)[] = [];
   /** Light levels set by the cockpit each frame: lettering, flood, dome, storm, annunciators. */
@@ -309,7 +316,7 @@ export abstract class Cockpit implements CockpitApi {
   }
   /** Declares a plain surface of the cockpit; it never goes fully black at night. */
   surface(n: string, color: string, rough: number, metal = 0, tweak?: (m: PBRMaterial) => void) {
-    this.matDefs.set(n, () => this.b.paint(n, color, rough, metal, (m) => { m.maxSimultaneousLights = 6; m.emissiveColor = hex(color).scale(0.5); this.night.push(m); tweak?.(m); }));
+    this.matDefs.set(n, () => this.b.paint(n, color, rough, metal, (m) => { m.maxSimultaneousLights = 6; m.environmentIntensity = metal > 0.3 ? 0.9 : 0.42; m.emissiveColor = hex(color).scale(0.5); this.night.push(m); tweak?.(m); }));
   }
   /** Lamp lens: the given level function sets its glow. */
   lamp(n: string, color: string, level: () => number) {
@@ -326,7 +333,7 @@ export abstract class Cockpit implements CockpitApi {
     this.surface('ckFloor', P.floor, 0.95);
     this.surface('ckKnob', P.knob, 0.45);
     this.surface('ckBlack', '#0d0e0f', 0.55);
-    this.surface('ckWhite', '#e9eae6', 0.5);
+    this.surface('ckWhite', '#a5a59f', 0.6);
     this.surface('ckGrey', '#8c9195', 0.5, 0.2);
     this.surface('ckMetal', '#9aa0a4', 0.32, 0.85);
     this.surface('ckChrome', '#d6dadd', 0.14, 1);
@@ -462,7 +469,7 @@ export abstract class Cockpit implements CockpitApi {
     for (const A of this.atlases) {
       A.paint();
       const P = this.pal;
-      this.matDefs.set(A.name, () => this.b.paint(A.name, '#ffffff', 0.66, 0.05, (m) => { m.maxSimultaneousLights = 6; m.albedoTexture = A.tex; m.emissiveTexture = A.glow; m.emissiveColor.set(...P.glow); this.lit.push(m); }));
+      this.matDefs.set(A.name, () => this.b.paint(A.name, '#ffffff', 0.66, 0.05, (m) => { m.maxSimultaneousLights = 6; m.environmentIntensity = 0.42; m.albedoTexture = A.tex; m.emissiveTexture = A.glow; m.emissiveColor.set(...P.glow); this.lit.push(m); }));
     }
     if (this.legendTex) {
       const t = this.legendTex;
@@ -499,6 +506,11 @@ export abstract class Cockpit implements CockpitApi {
     };
     this.dome = mk('_dome', dome, [1, 0.93, 0.82]);
     this.flood = mk('_flood', flood, [1, 0.92, 0.8]);
+    const f = (this.fill = new HemisphericLight(this.b.name + '_fill', new Vector3(0, 1, -0.6), this.scene));
+    f.diffuse.set(1, 0.965, 0.91);
+    f.groundColor.set(0.6, 0.57, 0.52);
+    f.specular.set(0.12, 0.12, 0.12);
+    f.setEnabled(false);
     // Meshes are made later: the lights pick them up when the view is first shown
   }
   private lightsAt = false;
@@ -513,9 +525,9 @@ export abstract class Cockpit implements CockpitApi {
     if (on && !this.lightsAt && (this.dome || this.flood)) {
       this.lightsAt = true;
       const ms = this.b.meshes.filter((m) => m.name.includes('deckCk') || m.name.includes('_ck_'));
-      for (const L of [this.dome, this.flood]) if (L) L.includedOnlyMeshes = ms;
+      for (const L of [this.dome, this.flood, this.fill]) if (L) L.includedOnlyMeshes = ms;
     }
-    if (!on) for (const L of [this.dome, this.flood]) L?.setEnabled(false);
+    if (!on) for (const L of [this.dome, this.flood, this.fill]) L?.setEnabled(false);
   }
   nextView(d = 1): View {
     this.view = (this.view + d + this.views.length) % this.views.length;
@@ -524,6 +536,7 @@ export abstract class Cockpit implements CockpitApi {
   dispose() {
     this.dome?.dispose();
     this.flood?.dispose();
+    this.fill?.dispose();
   }
 
   update(dt: number, t: Telemetry, ctl: { pitch: number; roll: number; yaw: number }) {
@@ -595,6 +608,7 @@ export abstract class Cockpit implements CockpitApi {
     const L = this.light, night = atmo.night;
     for (const m of this.lit) m.emissiveIntensity = L.integ * (0.12 + 0.88 * night) * 0.9 + L.storm * 0.2;
     for (const m of this.night) m.emissiveIntensity = 0.012 + night * 0.035 + L.storm * 0.12;
+    if (this.fill) { const q = atmo.lightIntensity * 0.27 + atmo.ambient.g * 0.5; this.fill.setEnabled(q > 0.02); this.fill.intensity = q; }
     if (this.dome) { const on = L.dome > 0.01 || L.storm > 0.01; this.dome.setEnabled(on); this.dome.intensity = (L.dome * 0.9 + L.storm * 1.4) * (0.35 + night); }
     if (this.flood) { const on = L.flood > 0.01; this.flood.setEnabled(on); this.flood.intensity = L.flood * 0.8 * (0.25 + night); }
   }

@@ -92,7 +92,7 @@ Les lettres affichées dans le jeu suivent le clavier branché. Le tableau donne
 | Voir | Clavier | Manette |
 |---|---|---|
 | Caméra suivante | C | Y |
-| Cockpit, cabine, extérieur, aile, train, cinéma, libre | 1 à 7 | |
+| Cockpit, extérieur, aile, train, cinéma, libre | 1 à 6 | |
 | Masquer l'affichage | U | |
 | Revenir à la piste | R | |
 | Pause | Échap | Menu |
@@ -146,7 +146,7 @@ src/
   atc/        contrôle aérien : dialogue, phraséologie, voix
   sim/        modèle de vol, pilote automatique
   physics/    Rapier, pas fixe de 1/120 s avec interpolation
-  vehicles/   catalogue, livrées, modèles 3D, cockpits et cabines
+  vehicles/   catalogue, livrées, modèles 3D et cockpits
   world/      villes, régions générées, routes, bâtiments, monuments, aéroports
   traffic/    circulation et piétons
   weather/    ciel, nuages, météo, heure

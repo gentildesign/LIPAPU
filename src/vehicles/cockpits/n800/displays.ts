@@ -34,14 +34,16 @@ export function drawUpperEng(c: C2, W: number, H: number, t: Telemetry, sys: Air
   tx(c, n1Ref, W / 2, 22, 22, EC.GRN, 'center', 700);
   tx(c, t.ap.at ? 'A/T' : '', W - 16, 22, 20, EC.GRN, 'right', 700);
   const ref = n1Ref === 'TO' ? 96 : n1Ref === 'CLB' ? 92 : n1Ref === 'CRZ' ? 85 : 89;
-  for (let i = 0; i < 2; i++) {
-    const x = W * (0.24 + i * 0.33), n1 = (E[i]?.n1 ?? 0) * 100, egt = E[i]?.egt ?? 0;
-    arcDial(c, x, 150, 84, n1, 110, 104, { cmd: t.throttle * 100, ref, digits: n1.toFixed(1), lit: run[i] || n1 > 1 });
-    arcDial(c, x, 340, 70, egt, 1000, 950, { amber: 925, digits: String(Math.round(egt)), lit: run[i] || egt > 40 });
-    if (E[i]?.crank && !t.engines[i]?.running) tx(c, 'START VALVE', x, 248, 16, EC.AMB, 'center', 700);
+  // Two dials either side of the captions, or two pairs of smaller ones
+  const n = E.length, k = n > 2 ? 0.62 : 1, X = (i: number) => (n > 2 ? W * [0.1, 0.265, 0.505, 0.67][i] : W * (0.24 + i * 0.33)), mid = n > 2 ? W * 0.385 : W * 0.405;
+  for (let i = 0; i < n; i++) {
+    const x = X(i), n1 = (E[i]?.n1 ?? 0) * 100, egt = E[i]?.egt ?? 0;
+    arcDial(c, x, 150, 84 * k, n1, 110, 104, { cmd: t.throttle * 100, ref, digits: n1.toFixed(1), lit: run[i] || n1 > 1 });
+    arcDial(c, x, 340, 70 * k, egt, 1000, 950, { amber: 925, digits: String(Math.round(egt)), lit: run[i] || egt > 40 });
+    if (E[i]?.crank && !t.engines[i]?.running) tx(c, n > 2 ? 'START' : 'START VALVE', x, 248, 16, EC.AMB, 'center', 700);
   }
-  tx(c, 'N1', W * 0.405, 150, 22, EC.CYN, 'center', 700);
-  tx(c, 'EGT', W * 0.405, 340, 22, EC.CYN, 'center', 700);
+  tx(c, 'N1', mid, 150, 22, EC.CYN, 'center', 700);
+  tx(c, 'EGT', mid, 340, 22, EC.CYN, 'center', 700);
   // Fuel: tank 1, centre, tank 2
   const fx = W * 0.86, q = sys.tank, ctr = Math.max(0, t.fuel - q[0] - q[1]);
   tx(c, 'FUEL', fx, 90, 20, EC.CYN, 'center', 700);
@@ -85,7 +87,7 @@ export function drawLowerEng(c: C2, W: number, H: number, t: Telemetry, sys: Air
   rows.forEach(([name, val, ok], j) => {
     const y = 50 + j * ((H - 80) / rows.length);
     tx(c, name, W / 2, y, 19, EC.CYN, 'center', 700);
-    for (let i = 0; i < 2; i++) { const x = W * (0.2 + i * 0.6); c.strokeStyle = '#fff'; c.lineWidth = 2; c.strokeRect(x - 62, y - 17, 124, 34); tx(c, val(i), x + 54, y, 24, ok(i) ? '#fff' : EC.AMB, 'right', 700); }
+    for (let i = 0; i < sys.eng.length; i++) { const four = sys.eng.length > 2, x = four ? W * [0.095, 0.255, 0.745, 0.905][i] : W * (0.2 + i * 0.6), hw = four ? 46 : 62; c.strokeStyle = '#fff'; c.lineWidth = 2; c.strokeRect(x - hw, y - 17, hw * 2, 34); tx(c, val(i), x + hw - 8, y, 24, ok(i) ? '#fff' : EC.AMB, 'right', 700); }
   });
 }
 

@@ -96,6 +96,8 @@ export interface View {
 export interface CockpitApi {
   readonly views: View[];
   view: number;
+  /** Windshield wipers running: 0 off, 1 slow, 2 fast. */
+  readonly wipers?: number;
   readonly controls: Ctl[];
   connect(bus: CockpitBus): void;
   update(dt: number, t: Telemetry, ctl: { pitch: number; roll: number; yaw: number }): void;

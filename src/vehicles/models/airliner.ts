@@ -12,7 +12,6 @@ import { clamp01, lerp, smoothstep } from '@/core/math';
 import { CAMERA_MODES, type CameraMode, type Telemetry } from '@/core/types';
 import { GlowBatch } from '@/world/GlowPoints';
 import { liveryOf, type Livery, type VehicleDef } from '../catalog';
-import { buildCabin, type CabinInfo } from './cabin';
 import { airfoil, ModelBuilder, pickSpot, wheel, wing, type VehicleModel } from './common';
 import { buildDeck, DECK_COLORS, pilotEye, type Deck, type HotSpot } from './deck';
 import { COCKPITS } from '../cockpits';
@@ -26,7 +25,7 @@ type C2 = CanvasRenderingContext2D;
 const CUT = 0.77;
 const REG = '9S-WIM';
 
-/** Every civil aircraft: built from its own measures, with moving surfaces, gear, propellers or fans, cockpit and cabin. */
+/** Every civil aircraft: built from its own measures, with moving surfaces, gear, propellers or fans, and its cockpit. */
 export class AirlinerModel implements VehicleModel {
   root: TransformNode;
   private readonly eye0: V3;
@@ -34,7 +33,6 @@ export class AirlinerModel implements VehicleModel {
   readonly size: number;
   readonly wingTip: V3;
   readonly modes: CameraMode[];
-  readonly cabin: CabinInfo | null = null;
   readonly wing: { p: V3; to: V3 };
   readonly gear: { p: V3; to: V3 };
   private b: ModelBuilder;
@@ -45,7 +43,6 @@ export class AirlinerModel implements VehicleModel {
   private legs: { node: TransformNode; axis: 'x' | 'z'; dir: number }[] = [];
   private outer: Mesh[] = [];
   private inner: Mesh[] = [];
-  private inside: Mesh[] = [];
   private lamps: Mesh[] = [];
   private deck: Deck | null = null;
   /** Interactive cockpit, for the aircraft that have one; the others keep their deck. */
@@ -80,15 +77,12 @@ export class AirlinerModel implements VehicleModel {
       const make = COCKPITS[def.id];
       if (make) this.interactive = make(b, D, home, def);
       else this.deck = buildDeck(b, D, s.deck, home);
-      this.cabin = buildCabin(b, D, home);
     }
-    this.modes = CAMERA_MODES.filter((m) => m !== 'cabin' || !!this.cabin);
+    this.modes = CAMERA_MODES;
     const mat = this.surfaces();
     if (player) {
       const groups = b.finish(mat);
-      for (const [name, ms] of groups) (name.startsWith('deck') ? this.inner : name === 'cabin' ? this.inside : name === 'skin' ? this.outer : []).push(...ms);
-      // The skin is a few centimetres away: shadow maps are too coarse there and would hatch the lining, so the cabin lives on its own light
-      scene.getLightByName('sun')?.excludedMeshes.push(...this.inside);
+      for (const [name, ms] of groups) (name.startsWith('deck') ? this.inner : name === 'skin' ? this.outer : []).push(...ms);
       this.lights();
       this.setView('chase');
     } else b.melt(mat);
@@ -388,10 +382,9 @@ export class AirlinerModel implements VehicleModel {
   setView(mode: CameraMode) {
     if (mode === this.mode) return;
     this.mode = mode;
-    const cock = mode === 'cockpit', cab = mode === 'cabin';
-    for (const m of this.outer) m.setEnabled(!cock && !cab);
+    const cock = mode === 'cockpit';
+    for (const m of this.outer) m.setEnabled(!cock);
     for (const m of this.inner) m.setEnabled(cock);
-    for (const m of this.inside) m.setEnabled(cab);
     this.interactive?.setVisible(cock);
   }
   // Eye point: the seat or instrument view chosen in an interactive cockpit

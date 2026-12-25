@@ -316,11 +316,12 @@ export class Lokele72 extends Liner {
     const front: V3 = [0, 0.905, 9.88], rear: V3 = [0, 1.07, 9.06], v = norm([0, rear[1] - front[1], rear[2] - front[2]]), len = Math.hypot(rear[1] - front[1], rear[2] - front[2]);
     const F = this.panel('ovhF', add(front, mul(v, len / 4)), [1, 0, 0], v, 0.56, len / 2, '#3b4148', 2600);
     const R = this.panel('ovhR', add(front, mul(v, (3 * len) / 4)), [1, 0, 0], v, 0.56, len / 2, '#3b4148', 2600);
+    F.zoom = R.zoom = 1.22;
     this.sidesOf(F, 0.04, 'ckLiningD'); this.sidesOf(R, 0.04, 'ckLiningD');
-    const h = len / 4, sec = (P: Panel, y: number, s: string, x0 = -0.27, x1 = 0.27) => { P.text((x0 + x1) / 2, y, s, 0.0026, { color: LAB, weight: 700 }); P.line([[x0, y - 0.006], [(x0 + x1) / 2 - s.length * 0.0012 - 0.01, y - 0.006]], LAB, 0.0005); P.line([[(x0 + x1) / 2 + s.length * 0.0012 + 0.01, y - 0.006], [x1, y - 0.006]], LAB, 0.0005); };
+    const h = len / 4, sec = (P: Panel, y: number, s: string, x0 = -0.27, x1 = 0.27) => { P.text((x0 + x1) / 2, y, s, 0.0026, { color: LAB, weight: 700 }); P.line([[x0, y - 0.006], [(x0 + x1) / 2 - s.length * 0.0015 - 0.01, y - 0.006]], LAB, 0.0005); P.line([[(x0 + x1) / 2 + s.length * 0.0012 + 0.01, y - 0.006], [x1, y - 0.006]], LAB, 0.0005); };
     const lbl = (P: Panel, x: number, y: number, s: string, sz = 0.0019) => P.text(x, y, s, sz, { color: LAB });
     const pw = 0.022, ph = 0.019;
-    const pbs = (P: Panel, y: number, list: [number, string, string, string, PbOpt?][]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.019, name); this.pbSw(P, x, y, id, `${what}`, { w: pw, h: ph, ...(o ?? {}) }); });
+    const pbs = (P: Panel, y: number, list: [number, string, string, string, PbOpt?][]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.0215, name); this.pbSw(P, x, y, id, `${what}`, { w: pw, h: ph, ...(o ?? {}) }); });
     const run = (i: number) => !!this.tel?.engines[i]?.running;
     // --- rear half: fire handles and engine start, electrical, fuel and hydraulics
     sec(R, h - 0.02, 'ENG FIRE   ·   ENG START');
@@ -573,15 +574,7 @@ export class Lokele72 extends Liner {
     this.tiller(-0.86, -0.12, 9.74);
   }
   private consoles() {
-    const W = this.wallW, k = this.k;
-    for (const s of [-1, 1]) {
-      const rows: V3[][] = [], yt = -0.12;
-      for (const z of [9.05, 9.3, 9.55, 9.8, 10.0]) rows.push([[s * (W(yt, z) - 0.004), yt, z], [s * 0.74, yt, z], [s * 0.74, FL + 0.01, z]]);
-      k.to('ckDark').loft(rows, { closed: false });
-      // Oxygen mask box and a document pocket on each console
-      k.to('ckBlack').box(s * 0.84, yt, 9.2, 0.12, 0.05, 0.14);
-      k.to('ckGrey').box(s * 0.84, yt + 0.05, 9.2, 0.1, 0.004, 0.12);
-    }
+    for (const s of [-1, 1]) this.sideConsole(s, this.wallW, 0.74, -0.12, FL, [9.05, 9.3, 9.55, 9.8, 10.0], { front: 9.6 });
   }
 
   // ------------------------------------------------------------ every frame

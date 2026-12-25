@@ -81,8 +81,8 @@ function changed(key: object, slot: string, m: string) {
 interface Lay { u: number; top: number; cx: number; cy: number; aw: number; ah: number; sx: number; sw: number; ax: number; aW: number; vx: number; th: number }
 function lay(W: number, H: number, sty: Sty): Lay {
   const u = Math.min(W, H) / 768;
-  if (H > W * 1.15) return { u, top: 96 * u, cx: W * 0.47, cy: H * 0.385, aw: 178 * u, ah: 190 * u, sx: 18 * u, sw: 96 * u, ax: W - 196 * u, aW: 104 * u, vx: W - 72 * u, th: 222 * u };
-  return { u, top: 100 * u, cx: W * 0.455, cy: H * 0.47, aw: 172 * u, ah: 182 * u, sx: 26 * u, sw: 98 * u, ax: W * 0.745, aW: 100 * u, vx: W * 0.915, th: sty === 'airbus' ? 232 * u : 222 * u };
+  if (H > W * 1.15) return { u, top: 96 * u, cx: W * 0.47, cy: H * 0.385, aw: 196 * u, ah: 212 * u, sx: 14 * u, sw: 106 * u, ax: W - 190 * u, aW: 112 * u, vx: W - 62 * u, th: 236 * u };
+  return { u, top: 100 * u, cx: W * 0.445, cy: H * 0.47, aw: 200 * u, ah: 208 * u, sx: 14 * u, sw: 110 * u, ax: W * 0.735, aW: 112 * u, vx: W * 0.925, th: 244 * u };
 }
 
 // ============================================================ primary flight display

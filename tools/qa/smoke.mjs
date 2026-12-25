@@ -46,8 +46,8 @@ const parts = {
   first: () => part('first mission', async ({ errors, page, check, until, tel, press, button }) => {
     const t0 = Date.now(); await button('Première mission').click(); check('mission starts at once', await until(playing), ((Date.now() - t0) / 1000).toFixed(1) + ' s');
     check('it is a flight to Brazzaville', await page.evaluate(() => { const s = window.__SIM__; return s.ui.get().config.missionId === 'brazza'; }));
-    await sleep(1500); await page.keyboard.press('KeyC'); await sleep(700); await page.keyboard.press('Digit2'); await sleep(900); check('cabin view', await page.evaluate(() => window.__SIM__.ui.get().camera === 'cabin'));
-    await page.keyboard.press('Digit3'); await page.keyboard.press('KeyM'); await sleep(700); check('navigation map', await page.evaluate(() => window.__SIM__.ui.get().map)); await page.keyboard.press('KeyM'); await sleep(400);
+    await sleep(1500); await page.keyboard.press('KeyC'); await sleep(700); await page.keyboard.press('Digit2'); await sleep(900); check('view behind the aircraft', await page.evaluate(() => window.__SIM__.ui.get().camera === 'chase'));
+    await page.keyboard.press('KeyM'); await sleep(700); check('navigation map', await page.evaluate(() => window.__SIM__.ui.get().map)); await page.keyboard.press('KeyM'); await sleep(400);
     await page.keyboard.press('Escape'); await sleep(500); check('pause', (await tel()).screen === 'paused');
     await button('Reprendre').click(); await sleep(500); check('resume', (await tel()).screen === 'playing');
     const before = errors.length; await page.reload(); await page.locator('.big-menu button').first().waitFor({ timeout: 30000 });

@@ -244,7 +244,6 @@ export const FR: Record<string, string> = {
   'Time slower': 'Ralentir le temps',
   'Skip to the descent': 'Passer à la descente',
   'View: cockpit': 'Vue : cockpit',
-  'View: passenger cabin': 'Vue : cabine passagers',
   'View: behind the aircraft': 'Vue : derrière l’avion',
   'View: wing': 'Vue : aile',
   'View: landing gear': 'Vue : train d’atterrissage',
@@ -704,4 +703,6 @@ export const FR: Record<string, string> = {
   'navigation': 'navigation', 'engine': 'moteur', 'fuel': 'carburant', 'systems': 'systèmes', 'checklist': 'liste de vérification',
   'Names of places': 'Noms des lieux', 'Mandela, Victoire, Magasin: the name appears when you fly over.': 'Mandela, Victoire, Magasin : le nom s’affiche quand vous passez au-dessus.',
   'Flyover': 'Saut-de-mouton', 'Roundabout': 'Rond-point', 'Stop': 'Arrêt', 'Quarter': 'Quartier', 'Marketplace': 'Marché', 'Bridge': 'Pont',
+  'Engine volume': 'Volume des moteurs', 'Ambience volume': 'Volume de l’ambiance', 'Chimes and buttons volume': 'Volume des carillons et des boutons', 'Music volume': 'Volume de la musique',
+  'Quick keys': 'Touches rapides', 'Windshield wipers (off, slow, fast)': 'Essuie-glaces (arrêt, lent, rapide)', 'Folding table (in or out)': 'Tablette (rentrée ou sortie)',
 };

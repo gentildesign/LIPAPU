@@ -47,9 +47,8 @@ void (async () => {
   /** Inside views, in the axes of the aircraft. */
   const seat = (e: readonly number[], mode: CameraMode, h = 0, pit = 0, fov = 0.95) => { if (!model) return; const c = Math.cos(O.h), s = Math.sin(O.h); model.setView(mode); cam.x = O.x + e[0] * c + e[2] * s; cam.z = O.z - e[0] * s + e[2] * c; cam.y = model.root.position.y + e[1]; cam.h = O.h + h; cam.p = pit; cam.fov = fov; };
   const eye = (h = 0, pit = 0, fov = 0.95) => { if (model) seat(model.eye, 'cockpit', h, model.eyePitch + pit, fov); };
-  const cabin = (along = 0.2, h = Math.PI, pit = 0.08) => { const q = model instanceof AirlinerModel ? model.cabin : null; if (q) seat([q.x, q.y, q.z0 + (q.z1 - q.z0) * along], 'cabin', h, pit, 1.02); };
   const look = (k: 'wing' | 'gear') => { if (!(model instanceof AirlinerModel)) return; const { p: a, to: b } = model[k], x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2]; seat(a, k, Math.atan2(x, z), -Math.atan2(y, Math.hypot(x, z)), 0.95); };
-  Object.assign(window, { __SIM__: { st, earth, world, cam, engine, orbit, eye, cabin, look, model, tel, O } });
+  Object.assign(window, { __SIM__: { st, earth, world, cam, engine, orbit, eye, look, model, tel, O } });
   // ?life=1 runs the streets as in flight
   const life = p.get('life') ? new StreetLife(st, world) : null;
   const loop = () => {

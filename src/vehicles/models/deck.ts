@@ -6,9 +6,22 @@ import type { Kit, V3 } from '@/engine/Geo';
 import type { ActionId } from '@/input/bindings';
 import type { AircraftSpec } from '../catalog';
 import type { ModelBuilder } from './common';
-import { person } from './cabin';
 import type { Dims } from './shapes';
 import { paintFace, type Plate } from './instruments';
+
+/** A seated person, kept simple: torso, neck, head, hair (0 short, 1 bun, 2 long), legs. `y` is the top of the seat cushion, `f` the way they face. */
+export function person(k: Kit, x: number, y: number, z: number, f: 1 | -1, o: { shirt: string; skin: string; hair: string; legs: string; arms?: boolean; style?: number }) {
+  const B = k.to(o.shirt), S = k.to(o.skin), L = k.to(o.legs);
+  B.loft([[0.0, 0.17, 0.12], [0.2, 0.18, 0.12], [0.4, 0.2, 0.11], [0.47, 0.12, 0.08], [0.5, 0.06, 0.06]].map(([h, w, d]) => Array.from({ length: 8 }, (_, j): V3 => { const a = (j / 8) * 6.2832; return [x + Math.cos(a) * w, y + h, z - f * (0.06 + h * 0.18) + Math.sin(a) * d]; })), { capEnd: true });
+  const hz = z - f * 0.12, hy = y + 0.65, H = k.to(o.hair), cap: [number, number][] = [], low = o.style === 2 ? -0.75 : 0.06;
+  S.tube([[x, y + 0.44, z - f * 0.14], [x, y + 0.58, hz]], 0.052, 7, false);
+  S.sphere([x, hy, hz], 0.094, 10, 1.22);
+  // Hair covers the top and the back of the head and leaves the face free
+  for (let i = 0; i <= 3; i++) { const a = low + (i / 3) * (Math.PI / 2 - low); cap.push([Math.max(0, Math.cos(a)) * 0.101, Math.sin(a) * 0.101 * 1.22]); }
+  H.lathe(cap, x, hz - f * (o.style === 2 ? 0.028 : 0.014), 10, hy + 0.012, -1);
+  if (o.style === 1) H.sphere([x, hy + 0.11, hz - f * 0.06], 0.05, 8);
+  for (const s of [-1, 1]) { L.beam([x + s * 0.09, y + 0.07, z], [x + s * 0.1, y + 0.06, z + f * 0.42], 0.13, 0.12); L.beam([x + s * 0.1, y + 0.04, z + f * 0.42], [x + s * 0.1, y - 0.4, z + f * 0.4], 0.1, 0.1); if (o.arms) { B.beam([x + s * 0.2, y + 0.42, z - f * 0.12], [x + s * 0.23, y + 0.18, z + f * 0.02], 0.085); S.beam([x + s * 0.23, y + 0.18, z + f * 0.02], [x + s * 0.17, y + 0.16, z + f * 0.26], 0.065); } }
+}
 
 export type Knob = 'hdg' | 'alt' | 'spd' | 'vs';
 /** A control that can be clicked in the cockpit. */

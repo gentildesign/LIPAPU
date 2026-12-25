@@ -10,7 +10,7 @@ const one = async (id, row) => {
     await page.waitForFunction(() => window.__SIM__?.world, null, { timeout: 60000 });
     for (const [col, v] of views.entries()) {
       const a = v.split(':')[1].split(',');
-      await page.evaluate((q) => { const S = window.__SIM__, n = q.slice(1).map(Number); if (q[0] === 'eye') S.eye(...n); else if (q[0] === 'cabin') S.cabin(...n); else if (q[0] === 'wing' || q[0] === 'gear') S.look(q[0]); else if (q[0] === 'orbit') { const z = S.model.size; S.orbit(z * (n[2] || 2.0) + 2, n[0], z * n[1] + 0.8, z * 0.02); } else S.orbit(...q.map(Number)); }, a);
+      await page.evaluate((q) => { const S = window.__SIM__, n = q.slice(1).map(Number); if (q[0] === 'eye') S.eye(...n); else if (q[0] === 'wing' || q[0] === 'gear') S.look(q[0]); else if (q[0] === 'orbit') { const z = S.model.size; S.orbit(z * (n[2] || 2.0) + 2, n[0], z * n[1] + 0.8, z * 0.02); } else S.orbit(...q.map(Number)); }, a);
       if (!col) await page.waitForFunction(() => window.__SIM__.world.settled(), null, { timeout: 9000 }).catch(() => 0);
       await sleep(wait);
       cells.push({ input: await page.screenshot({ type: 'jpeg', quality: 88 }), left: col * W, top: row * H });

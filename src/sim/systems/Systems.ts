@@ -100,7 +100,7 @@ const COLD: Record<Family, Sw> = {
 };
 
 /** Family of the interactive cockpit by aircraft; the others keep the systems of the base game. */
-export const FAMILY: Record<string, Family> = { trainer: 'piston', atr: 'atr', narrow: 'airbus', wide: 'airbus', n800: 'boeing', falcon: 'fighter', raptor: 'fighter', viper: 'fighter' };
+export const FAMILY: Record<string, Family> = { trainer: 'piston', atr: 'atr', narrow: 'airbus', wide: 'airbus', x900: 'airbus', bizjet: 'airbus', n800: 'boeing', regional: 'boeing', d9: 'boeing', t300: 'boeing', cargo: 'boeing', falcon: 'fighter', raptor: 'fighter', viper: 'fighter' };
 
 export class AircraftSystems {
   /** Positions of every switch, knob and lever, by name ('bat', 'lt.nav', 'master1'...). */
@@ -154,6 +154,14 @@ export class AircraftSystems {
 
   get(id: string) {
     return this.sw[id] ?? 0;
+  }
+  /** Side of an engine: 1 left, 2 right. The controls of a four-engine aircraft each command the two engines of a wing. */
+  side(i: number): 1 | 2 {
+    return i < this.n / 2 || this.n === 1 ? 1 : 2;
+  }
+  /** Any engine of a side running (a single engine drives both sides). */
+  sideRun(run: boolean[], side: 1 | 2) {
+    return this.n === 1 ? run[0] : run.some((r, i) => r && this.side(i) === side);
   }
   set(id: string, v: number) {
     this.sw[id] = v;
@@ -244,7 +252,7 @@ export class AircraftSystems {
     } else {
       // Generators run with the engines; ground power only on the ground; the auxiliary unit needs its own start
       const gens = f === 'airbus' ? [s.gen1, s.gen2] : f === 'boeing' ? [s.gen1, s.gen2] : f === 'atr' ? [s.dcgen1, s.dcgen2] : [s.gen ?? 0, s.gen ?? 0];
-      const engGen = gens.some((g, i) => g > 0 && run[Math.min(i, this.n - 1)]);
+      const engGen = gens.some((g, i) => g > 0 && this.sideRun(run, i ? 2 : 1));
       this.ext = sim.onGround && ((f === 'airbus' && s.extPwr > 0) || (f === 'boeing' && s.grdPwr > 0) || (f === 'atr' && s.extpwr > 0));
       this.apuStep(dt, sim);
       const apuGen = this.apuAvail && ((f === 'airbus' && s.apuGen > 0) || (f === 'boeing' && (s.apuGen1 > 0 || s.apuGen2 > 0)));
@@ -259,7 +267,7 @@ export class AircraftSystems {
 
     // --- bleed air for starting and hydraulic pressure
     this.bleedAir = this.apuAvail && (f === 'airbus' ? s.apuBleed > 0 : f === 'boeing' ? s.apuBleed > 0 : false);
-    if (f === 'airbus' || f === 'boeing') this.bleedAir ||= run.some((r, i) => r && (f === 'airbus' ? (i ? s.bleed2 : s.bleed1) : (i ? s.bleed2 : s.bleed1)) > 0) && (f === 'boeing' ? s.isol > 0 : s.xbleed > 0);
+    if (f === 'airbus' || f === 'boeing') this.bleedAir ||= run.some((r, i) => r && (this.side(i) === 2 ? s.bleed2 : s.bleed1) > 0) && (f === 'boeing' ? s.isol > 0 : s.xbleed > 0);
     this.hydraulics(dt, sim);
 
     // --- engines
@@ -298,14 +306,14 @@ export class AircraftSystems {
   private hydraulics(dt: number, sim: SimLink) {
     const f = this.family, s = this.sw, run = sim.running, want = [0, 0, 0];
     if (f === 'airbus') {
-      want[0] = run[0] && s.hydG > 0 ? 1 : 0;
-      want[2] = run[1 % this.n] && s.hydY > 0 ? 1 : 0;
+      want[0] = this.sideRun(run, 1) && s.hydG > 0 ? 1 : 0;
+      want[2] = this.sideRun(run, 2) && s.hydY > 0 ? 1 : 0;
       want[1] = s.hydB > 0 && this.ac && run.some(Boolean) ? 1 : 0;
       // Power transfer unit: one side helps the other
       if (s.ptu > 0 && (want[0] || want[2])) { want[0] = Math.max(want[0], want[2] * 0.95); want[2] = Math.max(want[2], want[0] * 0.95); }
     } else if (f === 'boeing') {
-      want[0] = (run[0] && s.hydE1 > 0) || (s.hydX2 > 0 && this.ac) ? 1 : 0;
-      want[1] = (run[1 % this.n] && s.hydE2 > 0) || (s.hydX1 > 0 && this.ac) ? 1 : 0;
+      want[0] = (this.sideRun(run, 1) && s.hydE1 > 0) || (s.hydX2 > 0 && this.ac) ? 1 : 0;
+      want[1] = (this.sideRun(run, 2) && s.hydE2 > 0) || (s.hydX1 > 0 && this.ac) ? 1 : 0;
       want[2] = want[0] || want[1] ? 1 : 0;
     } else if (f === 'atr') {
       // Main pumps are driven by the propeller alternators; the auxiliary pump runs on DC
@@ -321,7 +329,7 @@ export class AircraftSystems {
 
   /** Start sequence, fuel feed and shut-down of one engine. */
   private engine(i: number, dt: number, sim: SimLink, beg: boolean) {
-    const f = this.family, s = this.sw, E = this.eng[i], k = i + 1, prop = this.spec.power !== 'jet';
+    const f = this.family, s = this.sw, E = this.eng[i], k = this.side(i), prop = this.spec.power !== 'jet';
     const running = sim.running[i], starting = sim.starting[i] !== 0, dc = this.dcV > 20;
     let crank = false, fuelOn = true, ign = true, cut = false;
     if (f === 'piston') {
@@ -350,7 +358,7 @@ export class AircraftSystems {
       fuelOn = lever > 0;
       cut = lever === 0;
       // The start switch holds in GROUND until the engine runs, then springs back to OFF
-      if (st === 0 && running && this.eng[i].n2 > 0.55) (k === 1 ? (s.start1 = 1) : (s.start2 = 1));
+      if (st === 0 && running && this.eng.every((q, j) => this.side(j) !== k || (q.n2 > 0.55 && sim.running[j]))) (k === 1 ? (s.start1 = 1) : (s.start2 = 1));
     } else {
       crank = s.jfs > 0 && this.dcV > 20;
       fuelOn = s.throttleOff === 0 && s.fuelMaster > 0 && s.engMaster > 0;
@@ -400,7 +408,7 @@ export class AircraftSystems {
   }
   /** Puts back the switches that keep an engine alive. */
   private restore(i: number) {
-    const s = this.sw, k = i + 1, f = this.family;
+    const s = this.sw, k = this.side(i), f = this.family;
     if (f === 'piston') { if (s.mag === 0) s.mag = 3; if (s.mix < 0.08) s.mix = 1; s.fuelShut = 0; if (this.tank[0] <= 0.05 && s.fuelSel === 0) s.fuelSel = 1; if (this.tank[1] <= 0.05 && s.fuelSel === 2) s.fuelSel = 1; }
     if (f === 'atr') { if (!s['cl' + k]) s['cl' + k] = 2; s['pump' + k] = 1; s['fireH' + k] = 0; }
     if (f === 'airbus') s['master' + k] = 1;
@@ -477,7 +485,9 @@ export class AircraftSystems {
     } else if (f === 'boeing') {
       for (let i = 1; i <= this.n; i++) {
         add('ovht' + i, `ENG ${i} SHUTDOWN`, 2, powered && air && !run[i - 1]);
-        add('gen' + i, `GEN ${i} OFF BUS`, 1, powered && !(run[i - 1] && this.get('gen' + i) > 0));
+      }
+      for (const i of [1, 2] as const) {
+        add('gen' + i, `GEN ${i} OFF BUS`, 1, powered && !(this.sideRun(run, i) && this.get('gen' + i) > 0));
         add('start' + i, `START VALVE ${i} OPEN`, 1, powered && this.get('start' + i) === 0);
         add('lowp' + i, `FUEL PUMP LOW PRESS ${i}`, 2, powered && this.get('pumpF' + (i === 1 ? 'L' : 'R')) + this.get('pumpA' + (i === 1 ? 'L' : 'R')) === 0);
       }

@@ -58,7 +58,7 @@ function Instruments({ touch }: { touch: boolean }) {
       if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
       if (W0 !== w) { W0 = w; const s = getComputedStyle(document.documentElement); sl = parseFloat(s.getPropertyValue('--l')) || 0; st = parseFloat(s.getPropertyValue('--t')) || 0; }
       // The layout is drawn on a virtual screen so that it keeps its proportions
-      const k = touch ? clamp(Math.min(w / 1000, h / 470), 0.62, 1.25) : clamp(Math.min(w / 1500, h / 860), 0.62, 1.5), W = w / k, H = h / k, S = settings.get(), metric = S.units === 'metric', cam = ui.get().camera, inside = cam === 'cockpit' && !touch, quiet = inside || cam === 'cabin';
+      const k = touch ? clamp(Math.min(w / 1000, h / 470), 0.62, 1.25) : clamp(Math.min(w / 1500, h / 860), 0.62, 1.5), W = w / k, H = h / k, S = settings.get(), metric = S.units === 'metric', cam = ui.get().camera, inside = cam === 'cockpit' && !touch, quiet = inside;
       c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
       c.clearRect(0, 0, W, H);
       const r = touch ? 56 : 84, m = r + 6, mx = (touch ? 16 + sl / k : clamp(W * 0.026, 24, 46)) + m, my = touch ? 14 + st / k + m : H - m - 34, bx = W - mx + m - 304, by = H - 206;

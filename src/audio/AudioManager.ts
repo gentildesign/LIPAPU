@@ -132,7 +132,7 @@ export class AudioManager {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     this.lis = l;
-    const L = c.listener, place = cam === 'cockpit' ? 'deck' : cam === 'cabin' ? 'cabin' : 'out', inside = place !== 'out';
+    const L = c.listener, place = cam === 'cockpit' ? 'deck' : 'out', inside = place !== 'out';
     if (L.positionX) {
       const at = (p: AudioParam, v: number) => p.setTargetAtTime(v, c.currentTime, 0.02);
       at(L.positionX, l.x); at(L.positionY, l.y); at(L.positionZ, -l.z);
@@ -212,7 +212,7 @@ export class AudioManager {
   }
 }
 
-/** Environment beds and random events around the listener: town, nature, rain, airport, passenger cabin. */
+/** Environment beds and random events around the listener: town, nature, rain, airport, flight deck. */
 class Ambience {
   private hum: NoiseLayer;
   private crowd: NoiseLayer;
@@ -222,8 +222,6 @@ class Ambience {
   private water: NoiseLayer;
   private cricket: Tone;
   private packs: NoiseLayer;
-  private talk: NoiseLayer;
-  private talk2: NoiseLayer;
   private apu: NoiseLayer;
   private apuTone: Tone;
   private bell = 0;
@@ -241,21 +239,17 @@ class Ambience {
     this.water = n(s.brown, 'bandpass', 420, 0.5);
     this.cricket = new Tone(s, out, 'sine', 4300);
     this.packs = n(s.white, 'lowpass', 520);
-    this.talk = n(s.white, 'bandpass', 480, 3);
-    this.talk2 = n(s.white, 'bandpass', 1500, 4);
     this.apu = n(s.white, 'bandpass', 1700, 0.8);
     this.apuTone = new Tone(s, out, 'sine', 640);
   }
-  update(dt: number, e: Surroundings, place: 'deck' | 'cabin' | 'out', t: Telemetry, l: Listener) {
+  update(dt: number, e: Surroundings, place: 'deck' | 'out', t: Telemetry, l: Listener) {
     this.t += dt;
-    const inside = place !== 'out', cabin = place === 'cabin', awake = t.engines.some((q) => q.running);
-    // Air conditioning, murmur of the passengers, seat-belt chime when gear or flaps move
-    this.packs.set(cabin ? 0.1 : place === 'deck' ? 0.045 : 0, cabin ? 640 : 520);
-    const hum = cabin && this.people ? 0.03 : 0, S = this.t;
-    this.talk.set(hum * (0.55 + 0.45 * Math.sin(S * 5.3) * Math.sin(S * 2.1)), 430 + 130 * Math.sin(S * 1.7));
-    this.talk2.set(hum * 0.5 * (0.5 + 0.5 * Math.sin(S * 6.1 + 1) * Math.sin(S * 1.3)), 1450 + 350 * Math.sin(S * 2.3));
+    const inside = place !== 'out', awake = t.engines.some((q) => q.running);
+    // Air conditioning; behind the door, the seat-belt chime when gear or flaps move
+    this.packs.set(inside ? 0.045 : 0, 520);
+    const S = this.t;
     this.bell -= dt;
-    if (cabin && this.bell <= 0 && (Math.abs(t.gear - this.gear) > 0.3 || t.flaps !== this.flaps)) { this.bell = 9; blip(this.s, this.out, { f: 784, g: 0.13, dur: 0.9 }); blip(this.s, this.out, { f: 622, g: 0.13, dur: 1.2, at: 0.32 }); }
+    if (inside && this.people && this.bell <= 0 && (Math.abs(t.gear - this.gear) > 0.3 || t.flaps !== this.flaps)) { this.bell = 9; blip(this.s, this.out, { f: 784, g: 0.05, dur: 0.9 }); blip(this.s, this.out, { f: 622, g: 0.05, dur: 1.2, at: 0.32 }); }
     if (this.bell <= 0) { this.gear = t.gear; this.flaps = t.flaps; }
     // Ground power units and auxiliary turbines around the stands
     const field = e.airport * (1 - smoothstep(20, 160, e.agl)) * (inside ? 0.22 : 1) * (awake && inside ? 0.4 : 1);
@@ -285,7 +279,7 @@ class Ambience {
     }
   }
   stop() {
-    for (const l of [this.hum, this.crowd, this.wind, this.rain, this.roof, this.water, this.cricket, this.packs, this.talk, this.talk2, this.apu, this.apuTone]) l.stop();
+    for (const l of [this.hum, this.crowd, this.wind, this.rain, this.roof, this.water, this.cricket, this.packs, this.apu, this.apuTone]) l.stop();
   }
 }
 

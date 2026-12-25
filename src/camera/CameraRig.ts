@@ -25,15 +25,13 @@ export interface CameraTarget {
   /** Cockpit view chosen in the aircraft: extra yaw and field of view factor. */
   eyeYaw?: number;
   eyeFov?: number;
-  /** Cabin: eye height, first and last row; null when the aircraft has no cabin to visit. */
-  cabin: { x: number; y: number; z0: number; z1: number } | null;
   /** Wing and landing gear cameras: position and point looked at, local. */
   wing: { p: readonly [number, number, number]; to: readonly [number, number, number] };
   gear: { p: readonly [number, number, number]; to: readonly [number, number, number] };
   onGround: boolean;
 }
 
-/** Cockpit, cabin, chase, wing, gear, cinematic and free views, with mouse and stick orbit, collision with the ground and buildings, and shake. */
+/** Cockpit, chase, wing, gear, cinematic and free views, with mouse and stick orbit, collision with the ground and buildings, and shake. */
 export class CameraRig {
   mode: CameraMode = 'chase';
   private yaw = 0;
@@ -63,8 +61,6 @@ export class CameraRig {
   onMode: ((m: CameraMode) => void) | null = null;
   /** Views this aircraft offers. */
   modes: CameraMode[] = CAMERA_MODES;
-  /** Place in the cabin, 0 = front row. */
-  private aisle = 0.35;
   private free = new Vector3();
 
   constructor(private cam: FreeCamera, private ground: (x: number, z: number) => number) {}
@@ -103,17 +99,16 @@ export class CameraRig {
   update(dt: number, t: CameraTarget, input: InputManager) {
     const s = settings.get(), k = s.cameraSensitivity, m = input.consumeMouse();
     const sx = input.axis('camX'), sy = input.axis('camY') * (s.invertCameraY ? -1 : 1), my = m.dy * (s.invertCameraY ? -1 : 1);
-    const cock = this.mode === 'cockpit', cabin = this.mode === 'cabin', fixed = this.mode === 'wing' || this.mode === 'gear', inside = cock || cabin || fixed;
+    const cock = this.mode === 'cockpit', fixed = this.mode === 'wing' || this.mode === 'gear', inside = cock || fixed;
     this.yaw += m.dx * 0.0042 * k + sx * dt * 2.3 * k;
     this.pit = clamp(this.pit + my * 0.0036 * k + sy * dt * 1.7 * k, inside ? -1.1 : -0.55, inside ? 0.95 : 1.2);
     if (cock) this.yaw = clamp(this.yaw, -2.5, 2.5);
     if (fixed) this.yaw = clamp(this.yaw, -1.5, 1.5);
-    if (cabin) this.aisle = clamp(this.aisle + m.wheel * 0.035, 0, 1);
-    else this.zoom = clamp(this.zoom * (1 + m.wheel * 0.09), 0.4, 4);
+    this.zoom = clamp(this.zoom * (1 + m.wheel * 0.09), 0.4, 4);
     const touching = input.isDragging || Math.abs(sx) + Math.abs(sy) > 0.02 || m.dx !== 0;
     this.idle = touching ? 0 : this.idle + dt;
     // The view swings back behind the aircraft a moment after the player lets go
-    if (this.mode !== 'free' && !cabin && this.idle > (inside ? 2.2 : 2.6) && t.speed > 2) { this.yaw = dampAngle(this.yaw, 0, 2.6, dt); this.pit = damp(this.pit, 0, 2.6, dt); }
+    if (this.mode !== 'free' && this.idle > (inside ? 2.2 : 2.6) && t.speed > 2) { this.yaw = dampAngle(this.yaw, 0, 2.6, dt); this.pit = damp(this.pit, 0, 2.6, dt); }
     const back = input.down('lookBack') ? Math.PI : 0, P = t.pose, cam = this.cam, jet = t.jet;
     this.pq.set(P.qx, P.qy, P.qz, P.qw);
     const fast = smoothstep(60, 320, t.speed);
@@ -122,14 +117,13 @@ export class CameraRig {
     if (inside) {
       let e: readonly [number, number, number] = t.eye, yaw = this.yaw + back, pit = this.pit;
       if (cock) { pit += t.eyePitch; yaw += t.eyeYaw ?? 0; }
-      else if (cabin && t.cabin) { const c = t.cabin; e = [c.x, c.y, lerp(c.z0, c.z1, this.aisle)]; }
       else { const w = this.mode === 'wing' ? t.wing : t.gear, dx = w.to[0] - w.p[0], dy = w.to[1] - w.p[1], dz = w.to[2] - w.p[2]; e = w.p; yaw += Math.atan2(dx, dz); pit -= Math.atan2(dy, Math.hypot(dx, dz)); }
       rot(this.pq, e[0], e[1], e[2], this.pos);
       this.pos.addInPlaceFromFloats(P.x, P.y, P.z);
       Quaternion.RotationYawPitchRollToRef(yaw, pit, 0, this.q);
       this.pq.multiplyToRef(this.q, cam.rotationQuaternion!);
       // The wheel zooms in the cockpit to read the instruments
-      fov *= cock ? 1.08 * (t.eyeFov ?? 1) * clamp(this.zoom, 0.42, 1.3) : cabin ? 1.16 : 1;
+      fov *= cock ? 1.08 * (t.eyeFov ?? 1) * clamp(this.zoom, 0.42, 1.3) : 1;
     } else if (this.mode === 'free') {
       // Free camera: circles the aircraft at any distance, up or down, and keeps its own direction
       const d = (t.size * 1.7 + 5) * this.zoom, h = this.yaw + back, p = clamp(0.22 + this.pit, -1.2, 1.45), c = Math.cos(p);

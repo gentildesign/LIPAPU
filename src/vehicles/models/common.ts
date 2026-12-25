@@ -32,7 +32,6 @@ export interface VehicleModel {
   readonly wingTip: V3;
   /** Views this aircraft offers. */
   readonly modes: CameraMode[];
-  readonly cabin: { x: number; y: number; z0: number; z1: number } | null;
   readonly wing: { p: V3; to: V3 };
   readonly gear: { p: V3; to: V3 };
   /** Shows the inside or the outside. */

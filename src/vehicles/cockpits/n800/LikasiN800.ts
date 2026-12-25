@@ -14,9 +14,20 @@ import { AMBER, BLUE, GREEN, RED } from '../core/controls';
 import { DEG, drawNd, drawPfd, FT, KT, RAD } from '../liner/efis';
 import { CDU, cduKeys, Fms, type FmsCtx } from '../liner/fms';
 import { Liner } from '../liner/Liner';
+import type { LinerStyle } from '../liner/style';
 import { drawElecMeter, drawFlapGauge, drawGauge, drawLowerEng, drawUpperEng, drawVhf, drawWindow } from './displays';
 
-const PAL: Palette = { panel: '#5c646b', dark: '#25292d', frame: '#8a9096', trim: '#bdb8ad', seat: '#33373d', cloth: '#5a616a', floor: '#3a3c40', knob: '#1a1b1c', label: '#f2f2ee', glow: [1, 0.94, 0.82] };
+/** Likasi N800: grey-blue panels. */
+const STYLE: LinerStyle = { pal: { panel: '#5c646b', dark: '#25292d', frame: '#8a9096', trim: '#bdb8ad', seat: '#33373d', cloth: '#5a616a', floor: '#3a3c40', knob: '#1a1b1c', label: '#f2f2ee', glow: [1, 0.94, 0.82] }, glare: '#2b2f33', ovh: '#5a6168', ped: '#4a5157', unit: '#3d4349' };
+const light = [1, 0.94, 0.82] as [number, number, number];
+/** Same family of flight deck in other aircraft: warm brown of the large twin and of the freighter, dark slate with
+ *  large displays in the composite twin, light grey in the regional jet. */
+export const YOKE_STYLES: Record<string, LinerStyle> = {
+  t300: { pal: { panel: '#7d7263', dark: '#2c2823', frame: '#a39a8a', trim: '#c9c0ae', seat: '#3d362e', cloth: '#6e6252', floor: '#443d35', knob: '#1b1917', label: '#f4f1e8', glow: light }, glare: '#3a352d', ovh: '#776c5d', ped: '#6a6052', unit: '#4d463b' },
+  cargo: { pal: { panel: '#857a68', dark: '#2e2a24', frame: '#a8a08f', trim: '#bdb5a3', seat: '#44403a', cloth: '#5d5a52', floor: '#3b3833', knob: '#1b1917', label: '#f4f1e8', glow: light }, glare: '#37332c', ovh: '#7f7462', ped: '#6f6555', unit: '#504839' },
+  d9: { pal: { panel: '#3d4247', dark: '#1a1c1f', frame: '#84898d', trim: '#aca79b', seat: '#25282c', cloth: '#494f56', floor: '#2d2f32', knob: '#121314', label: '#f2f2ee', glow: light }, glare: '#1f2225', ovh: '#41464b', ped: '#363b40', unit: '#2a2e32', big: true },
+  regional: { pal: { panel: '#6a7178', dark: '#23272b', frame: '#a0a6ab', trim: '#cfccc4', seat: '#23303f', cloth: '#3e566e', floor: '#393c41', knob: '#17191b', label: '#f4f4f0', glow: light }, glare: '#262b30', ovh: '#666d74', ped: '#525a61', unit: '#3a4147' },
+};
 /** Floor, seat track (half distance between the seats), eye height and station. */
 const FL = -0.64, XS = 0.53, EY = 0.584, EZ = 15.52;
 const RANGES = [5, 10, 20, 40, 80, 160, 320, 640];
@@ -66,8 +77,8 @@ export class LikasiN800 extends Liner {
   private recallUntil = 0;
   private readonly six: { n: string; cond: () => boolean }[] = [];
 
-  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef) {
-    super(b, D, home, def, PAL);
+  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef, private readonly st: LinerStyle = STYLE) {
+    super(b, D, home, def, st.pal);
     this.fms = [new Fms('boeing', def.spec.ceiling), new Fms('boeing', def.spec.ceiling)];
     this.efis[0].range = this.efis[1].range = 20;
     this.views.push(
@@ -93,6 +104,14 @@ export class LikasiN800 extends Liner {
     this.lights([0, 1.45, 14.95], [0, 0.82, 15.95]);
     this.anim((dt, t) => this.frame(dt, t));
   }
+
+  /** Name plate: the name of the aircraft as the game shows it. */
+  private get name() { return this.def.name.toUpperCase(); }
+  /** Engines of a side (0 left, 1 right): one, or the two of a wing. */
+  private engs(i: number) { const n = this.def.spec.engines / 2; return Array.from({ length: n }, (_, j) => i * n + j); }
+  private runs(i: number) { return this.engs(i).some((j) => !!this.tel?.engines[j]?.running); }
+  /** What a side is called on the panels: '1', '2', or '1 · 2' and '3 · 4' with four engines. */
+  private side(i: number) { return this.engs(i).map((j) => j + 1).join('·'); }
 
   // ------------------------------------------------------------ shell
   private wallW: (y: number, z: number) => number = () => 1;
@@ -123,18 +142,19 @@ export class LikasiN800 extends Liner {
   private mainPanel() {
     const lean = 0.15, v: V3 = [0, Math.cos(lean), Math.sin(lean)], o: V3 = [0, 0.11, 16.26];
     const at = (x: number, y: number): V3 => add(o, add([x, 0, 0], mul(v, y)));
-    const L = this.panel('mainL', at(-0.55, 0), [1, 0, 0], v, 0.62, 0.52, PAL.panel, 2400);
-    const C = this.panel('mainC', at(0, 0), [1, 0, 0], v, 0.48, 0.52, PAL.panel, 2400);
-    const R = this.panel('mainR', at(0.55, 0), [1, 0, 0], v, 0.62, 0.52, PAL.panel, 2400);
+    const L = this.panel('mainL', at(-0.55, 0), [1, 0, 0], v, 0.62, 0.52, this.st.pal.panel, 2400);
+    const C = this.panel('mainC', at(0, 0), [1, 0, 0], v, 0.48, 0.52, this.st.pal.panel, 2400);
+    const R = this.panel('mainR', at(0.55, 0), [1, 0, 0], v, 0.62, 0.52, this.st.pal.panel, 2400);
     const k = this.k, W = this.wallW;
     // Outboard wings of the panel, turned towards the pilots, then a short closure to the walls
     const phi = 0.45, ww = 0.3;
     for (const s of [-1, 1]) {
       const u: V3 = [Math.cos(phi), 0, -s * Math.sin(phi)], dv = v[1] * u[1] + v[2] * u[2] + v[0] * u[0], vw = norm([v[0] - dv * u[0], v[1] - dv * u[1], v[2] - dv * u[2]]);
       const out: V3 = [s * Math.cos(phi), 0, -Math.sin(phi)], c = add(at(s * 0.86, 0), mul(out, ww / 2));
-      const Wg = this.panel(s < 0 ? 'wingL' : 'wingR', c, u, vw, ww, 0.52, PAL.panel, 1400);
+      const Wg = this.panel(s < 0 ? 'wingL' : 'wingR', c, u, vw, ww, 0.52, this.st.pal.panel, 2200);
       for (const [sx, sy] of [[-0.14, 0.25], [0.14, 0.25], [-0.14, -0.25], [0.14, -0.25]]) Wg.screw(sx, sy, 0.0026);
-      Wg.text(0, -0.2, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#d4d6d2', weight: 700, glow: false });
+      this.sidePanel(Wg, s < 0 ? 0 : 1, LAB);
+      Wg.text(0, -0.242, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#d4d6d2', weight: 700, glow: false });
       k.to('ckDark').beam(at(s * 0.86, -0.26), at(s * 0.86, 0.26), 0.012, 0.006);
       const A = Wg.at(s * ww / 2, 0.26), B = Wg.at(s * ww / 2, -0.26);
       k.to('ckDark').quad(A, B, [s * (W(B[1], B[2] - 0.06) - 0.004), B[1], B[2] - 0.06], [s * (W(A[1], A[2] - 0.06) - 0.004), A[1], A[2] - 0.06], [-s, 0, -1]);
@@ -142,9 +162,10 @@ export class LikasiN800 extends Liner {
     const knee: V3[][] = [];
     for (let i = 0; i <= 10; i++) { const u = -1 + i / 5; knee.push([at(u * 0.86, -0.26), [u * (W(-0.45, 16.36) - 0.005), -0.45, 16.36], [u * (W(FL + 0.01, 16.4) - 0.005), FL + 0.01, 16.4]]); }
     k.to('ckDark').loft(knee, { closed: false });
-    // Six display units
+    // Six display units, or pairs of large ones that touch
+    const big = !!this.st.big, ds = big ? 0.204 : 0.196;
     const du = (id: string, P: Panel, x: number, y: number, i: number, kind: () => DuKind, side: number, on: () => boolean) =>
-      this.screen(id, P, x, y, 0.17, 0.17, 640, 640, (c, t) => this.duDraw(c, t, kind(), side), { hz: 12, bezel: 0.018, depth: -0.004, on: () => on() && kind() !== 'OFF', bright: () => 0.2 + this.bright[i] * 0.85 });
+      this.screen(id, P, x, y, ds, ds, 640, 640, (c, t) => this.duDraw(c, t, kind(), side), { hz: 12, bezel: big ? 0.007 : 0.011, depth: -0.004, on: () => on() && kind() !== 'OFF', bright: () => 0.2 + this.bright[i] * 0.85 });
     const pfdOn = () => !!this.sys?.powered('pfd'), mfdOn = () => !!this.sys?.powered('mfd');
     du('du1', L, -0.11, 0.11, 0, () => (this.dsel[0] === 2 ? 'OFF' : 'PFD'), 0, pfdOn);
     du('du2', L, 0.11, 0.11, 1, () => this.inboard(0), 0, mfdOn);
@@ -155,7 +176,7 @@ export class LikasiN800 extends Liner {
     // The lower display shows the map of the pilot who selected it
     // Brightness knobs under the displays
     ([[L, -0.11, 0.11], [L, 0.11, 0.11], [C, 0.105, 0.13], [C, 0.105, -0.115], [R, -0.11, 0.11], [R, 0.11, 0.11]] as [Panel, number, number][]).forEach(([P, x, y], i) => {
-      const kx = P === C ? x : x + 0.07, ky = P === C ? y - 0.075 : y - 0.13;
+      const kx = P === C ? x + 0.018 : x + 0.07, ky = P === C ? y - 0.075 : y - 0.13;
       this.knob(P, kx, ky, { id: `du${i + 1}.brt`, label: T('Display {0} brightness', i + 1), size: 0.0055, get: () => this.bright[i], set: (q) => { this.bright[i] = q; } });
       P.text(kx, ky + 0.011, 'BRT', 0.0016, { color: LAB });
     });
@@ -176,6 +197,9 @@ export class LikasiN800 extends Liner {
       this.knob(P, X(0.265), -0.14, { id: 'spk' + (i + 1), label: T('Loudspeaker volume: radio voice'), size: 0.0075, get: () => settings.get().radioVolume, set: (q) => settings.set({ radioVolume: q }) });
       for (const [sx, sy] of [[-0.3, 0.25], [0.3, 0.25], [-0.3, -0.25], [0.3, -0.25]]) P.screw(sx, sy, 0.0026);
     }
+    // Standby dials along the bottom of both panels
+    this.dials(L, -0.19, 0, [-0.21, -0.125, -0.04, 0.045, 0.13, 0.215]);
+    this.dials(R, -0.19, 1, [-0.215, -0.13, -0.045, 0.04, 0.125, 0.21]);
     // Lights test on the captain's panel, brake pressure on the first officer's
     L.text(-0.265, -0.03, 'LIGHTS', 0.0019, { color: LAB });
     L.text(-0.265, -0.042, 'TEST', 0.0014, { color: LAB }); L.text(-0.265, -0.078, 'DIM', 0.0014, { color: LAB });
@@ -200,7 +224,7 @@ export class LikasiN800 extends Liner {
     this.rotary(C, 0.18, -0.03, { id: 'mp.abrk', label: T('Autobrake (rejected take-off, off, 1 to max)'), angles: [-1.2, -0.7, -0.2, 0.3, 0.8, 1.3], labels: ['RTO', 'OFF', '1', '2', '3', 'MAX'], labelSize: 0.0015, size: 0.0085, ...this.sw('abrk') });
     this.annLight(C, 0.18, -0.085, 0.05, 0.012, ['AUTO BRAKE', 'DISARM'], AMBER, () => this.S('abrk') === 0 && !this.tel?.onGround);
     this.annLight(C, 0.18, -0.104, 0.05, 0.012, ['ANTISKID', 'INOP'], AMBER, () => false);
-    C.text(-0.18, -0.2, 'LIKASI N800', 0.0028, { color: '#d4d6d2', weight: 800, glow: false });
+    C.text(-0.18, -0.2, this.name, 0.0028, { color: '#d4d6d2', weight: 800, glow: false });
     C.text(0.18, -0.19, 'GEAR EXT 270 KT', 0.0016, { color: '#d4d6d2', glow: false });
     C.text(0.18, -0.205, 'GEAR RET 235 KT', 0.0016, { color: '#d4d6d2', glow: false });
   }
@@ -238,11 +262,11 @@ export class LikasiN800 extends Liner {
   private glareshield() {
     const lean = 0.35, v: V3 = [0, Math.cos(lean), Math.sin(lean)], o: V3 = [0, 0.415, 16.17], n: V3 = [0, Math.sin(lean), -Math.cos(lean)];
     const at = (x: number): V3 => add(o, [x, 0, 0]);
-    const A1 = this.panel('ann1', at(-0.635), [1, 0, 0], v, 0.23, 0.09, '#2b2f33', 2800);
-    const E1 = this.panel('efis1', at(-0.42), [1, 0, 0], v, 0.2, 0.09, '#2b2f33', 3000);
-    const M = this.panel('mcp', at(0), [1, 0, 0], v, 0.64, 0.09, '#2b2f33', 3000);
-    const E2 = this.panel('efis2', at(0.42), [1, 0, 0], v, 0.2, 0.09, '#2b2f33', 3000);
-    const A2 = this.panel('ann2', at(0.635), [1, 0, 0], v, 0.23, 0.09, '#2b2f33', 2800);
+    const A1 = this.panel('ann1', at(-0.635), [1, 0, 0], v, 0.23, 0.09, this.st.glare, 2800);
+    const E1 = this.panel('efis1', at(-0.42), [1, 0, 0], v, 0.2, 0.09, this.st.glare, 3000);
+    const M = this.panel('mcp', at(0), [1, 0, 0], v, 0.64, 0.09, this.st.glare, 3000);
+    const E2 = this.panel('efis2', at(0.42), [1, 0, 0], v, 0.2, 0.09, this.st.glare, 3000);
+    const A2 = this.panel('ann2', at(0.635), [1, 0, 0], v, 0.23, 0.09, this.st.glare, 2800);
     const k = this.k, W = this.wallW;
     const b0 = add(o, mul(v, -0.045)), t0 = add(o, mul(v, 0.045)), mainTop: V3 = [0, 0.11 + 0.26 * Math.cos(0.15), 16.26 + 0.26 * Math.sin(0.15)];
     for (const s of [-1, 1]) {
@@ -266,7 +290,7 @@ export class LikasiN800 extends Liner {
     const fire = () => !!this.sys?.masterWarning || !!this.sys?.eng.some((e) => e.fire);
     this.pbMom(P, X(0.09), 0.02, 'mw' + (i + 1), T('Fire warning (press: silence)'), () => { if (this.sys) this.sys.masterWarning = false; }, () => ({ t: 'FIRE', col: RED, on: fire() }), () => ({ t: 'WARN', col: RED, on: fire() }), 0.026, 0.022);
     this.pbMom(P, X(0.09), -0.016, 'mc' + (i + 1), T('Master caution (press: acknowledge)'), () => { if (this.sys) this.sys.masterCaution = false; for (const q of this.six) if (q.cond()) this.acked.add(q.n); }, () => ({ t: 'MASTER', col: AMBER, on: caution() }), () => ({ t: 'CAUTION', col: AMBER, on: caution() }), 0.026, 0.022);
-    const run = (j: number) => !!this.tel?.engines[j]?.running, air = () => !this.tel?.onGround, has = (id: string) => !!this.sys?.alerts.some((a) => a.id.startsWith(id));
+    const run = (j: number) => this.runs(j), air = () => !this.tel?.onGround, has = (id: string) => !!this.sys?.alerts.some((a) => a.id.startsWith(id));
     const list: [string, () => boolean][] = i === 0
       ? [['FLT CONT', () => air() && (this.sys?.hyd ?? [1, 1]).slice(0, 2).some((p) => p < 0.5)], ['IRS', () => false], ['FUEL', () => has('lowp')], ['ELEC', () => (air() && has('gen')) || (this.sys?.dcV ?? 28) < 24.5], ['APU', () => false], ['OVHT/DET', () => !!this.sys?.eng.some((e) => e.fire)]]
       : [['ANTI-ICE', () => has('wheat') || has('probe')], ['HYD', () => has('hyd') || ((run(0) || run(1)) && (this.sys?.hyd ?? [1, 1]).slice(0, 2).some((p) => p < 0.5))], ['DOORS', () => false], ['ENG', () => has('ovht') || (air() && has('start'))], ['OVERHEAD', () => this.S('emerExit') !== 1], ['AIR COND', () => air() && (this.S('packL') === 0 || this.S('packR') === 0)]];
@@ -323,10 +347,10 @@ export class LikasiN800 extends Liner {
     const key = (x: number, y: number, name: string, what: string, act: () => void, on: () => boolean, w = 0.026) => {
       const h = 0.013;
       this.cap(P, x, y, w, h, 0.004, 'ckBezel');
-      P.rect(x, y, w, h, { fill: '#d9dad5' });
+      P.rect(x, y, w, h, { fill: '#16181a', stroke: '#8b9299', lw: 0.0007, r: 0.0012 });
       const words = name.split(' ');
-      if (words.length > 1) words.forEach((s, j) => P.text(x, y - 0.0015 + (0.5 - j) * 0.0032, s, 0.0017, { color: '#1b1c1d', glow: false, weight: 700 }));
-      else P.text(x, y - 0.0015, name, 0.0021, { color: '#1b1c1d', glow: false, weight: 700 });
+      if (words.length > 1) words.forEach((s, j) => P.text(x, y - 0.0017 + (0.5 - j) * 0.0038, s, 0.0019, { color: '#f6f7f3', weight: 700 }));
+      else P.text(x, y - 0.0015, name, 0.0026, { color: '#f6f7f3', weight: 700 });
       this.annunciator(P, x, y + 0.0042, w * 0.62, 0.0018, () => (this.dc && on() ? '1' : '0'), (c, W2, H2, test) => { c.fillStyle = (this.dc && on()) || test ? '#4dff6a' : '#1d261f'; c.fillRect(0, 0, W2, H2); }, 5000);
       this.keypad(P, x, y, w, h, `mcp.${name.toLowerCase().replace(/[\s/]/g, '')}`, lab(what), [{ x, y, w, h, label: name, press: act }]);
     };
@@ -430,23 +454,24 @@ export class LikasiN800 extends Liner {
   // ------------------------------------------------------------ overhead panel
   private overhead() {
     const front: V3 = [0, 1.17, 16.1], rear: V3 = [0, 1.5, 15.0], v = norm([0, rear[1] - front[1], rear[2] - front[2]]), len = Math.hypot(rear[1] - front[1], rear[2] - front[2]);
-    const F = this.panel('ovhF', add(front, mul(v, len / 4)), [1, 0, 0], v, 0.72, len / 2, '#5a6168', 2400);
-    const R = this.panel('ovhR', add(front, mul(v, (3 * len) / 4)), [1, 0, 0], v, 0.72, len / 2, '#5a6168', 2400);
+    const F = this.panel('ovhF', add(front, mul(v, len / 4)), [1, 0, 0], v, 0.72, len / 2, this.st.ovh, 2400);
+    const R = this.panel('ovhR', add(front, mul(v, (3 * len) / 4)), [1, 0, 0], v, 0.72, len / 2, this.st.ovh, 2400);
+    F.zoom = R.zoom = 1.32;
     this.sidesOf(F, 0.3, 'ckLiningD'); this.sidesOf(R, 0.3, 'ckLiningD');
     const h = len / 2 / 2;
-    const sec = (P: Panel, x0: number, x1: number, y: number, s: string) => { const m = (x0 + x1) / 2, hw = s.length * 0.0011 + 0.008; P.text(m, y, s, 0.0022, { color: LAB, weight: 700 }); P.line([[x0, y], [m - hw, y]], LAB, 0.0005); P.line([[m + hw, y], [x1, y]], LAB, 0.0005); };
+    const sec = (P: Panel, x0: number, x1: number, y: number, s: string) => { const m = (x0 + x1) / 2, hw = s.length * 0.0017 + 0.008; P.text(m, y, s, 0.0022, { color: LAB, weight: 700 }); P.line([[x0, y], [m - hw, y]], LAB, 0.0005); P.line([[m + hw, y], [x1, y]], LAB, 0.0005); };
     const lbl = (P: Panel, x: number, y: number, s: string, sz = 0.0015) => P.text(x, y, s, sz, { color: LAB });
     const tg = (P: Panel, x: number, y: number, id: string, name: string, what: string, o: { pos?: string[]; stops?: number; map?: [number[], number[]] } = {}) => {
       const pos = o.pos ?? ['OFF', 'ON'], st = o.stops ?? pos.length, io = this.sw(id);
-      if (name) lbl(P, x, y + 0.026, name);
-      lbl(P, x, y + 0.0145, pos[st - 1], 0.0011);
-      lbl(P, x, y - 0.0145, pos[0], 0.0011);
-      if (st > 2) lbl(P, x + 0.019, y, pos[1], 0.0011);
+      if (name) lbl(P, x, y + 0.0275, name);
+      lbl(P, x, y + 0.0185, pos[st - 1], 0.0011);
+      lbl(P, x, y - 0.0165, pos[0], 0.0011);
+      if (st > 2) lbl(P, x + 0.0205, y, pos[1], 0.0011);
       const [g, s] = o.map ?? [[...Array(st).keys()], [...Array(st).keys()]];
       return this.toggle(P, x, y, { id: 'ovh.' + id, label: T(what), stops: st, get: () => g[io.get()] ?? 0, set: (q) => io.set(s[q] ?? 0), text: (q) => pos[q] ?? '' });
     };
     const amber = (P: Panel, x: number, y: number, lines: string[], on: () => boolean, col = AMBER) => this.annLight(P, x, y, 0.036, 0.012, lines, col, on);
-    const run = (i: number) => !!this.tel?.engines[i]?.running, ac = () => !!this.sys?.ac;
+    const run = (i: number) => this.runs(i), ac = () => !!this.sys?.ac;
     const ctrFuel = () => { const t = this.tel, q = this.sys?.tank; return t && q ? t.fuel - q[0] - q[1] : 0; };
     // ---- rear half: fuel, electrical, APU and engine start; hydraulics and air
     sec(R, -0.35, -0.13, h - 0.02, 'FUEL');
@@ -484,8 +509,8 @@ export class LikasiN800 extends Liner {
     sec(R, 0.17, 0.35, h - 0.13, 'ENGINE START');
     for (const i of [0, 1]) {
       const x = i ? 0.31 : 0.21;
-      lbl(R, x, h - 0.15, String(i + 1), 0.0022);
-      this.rotary(R, x, h - 0.19, { id: 'ovh.start' + (i + 1), label: T('Engine {0} start switch', i + 1), angles: [-1.0, -0.35, 0.35, 1.0], labels: ['GRD', 'OFF', 'CONT', 'FLT'], labelSize: 0.0013, size: 0.0105, ...this.sw('start' + (i + 1)), text: (q) => ['GRD', 'OFF', 'CONT', 'FLT'][q] ?? '' });
+      lbl(R, x, h - 0.15, this.side(i), 0.0022);
+      this.rotary(R, x, h - 0.19, { id: 'ovh.start' + (i + 1), label: T('Engine {0} start switch', this.side(i)), angles: [-1.0, -0.35, 0.35, 1.0], labels: ['GRD', 'OFF', 'CONT', 'FLT'], labelSize: 0.0013, size: 0.0105, ...this.sw('start' + (i + 1)), text: (q) => ['GRD', 'OFF', 'CONT', 'FLT'][q] ?? '' });
     }
     // Hydraulics: system A (engine 1, electric 2), system B (electric 1, engine 2)
     sec(R, -0.35, -0.11, -0.03, 'HYDRAULIC PUMPS');
@@ -521,7 +546,7 @@ export class LikasiN800 extends Liner {
     for (const i of [1, 2]) {
       const x = i === 1 ? 0.12 : 0.19, id = 'engAI' + i;
       this.annLight(F, x, h - 0.05, 0.036, 0.011, ['COWL VALVE', 'OPEN'], BLUE, () => this.S(id) > 0 && run(i - 1));
-      tg(F, x, h - 0.095, id, `ENG ${i}`, `Engine ${i} anti-ice`);
+      tg(F, x, h - 0.095, id, `ENG ${this.side(i - 1)}`, `Engine ${i} anti-ice`);
     }
     sec(F, -0.35, 0.35, h - 0.145, 'LIGHTS');
     tg(F, -0.32, h - 0.19, 'lt.landL', 'LANDING L', 'Left landing light');
@@ -542,7 +567,7 @@ export class LikasiN800 extends Liner {
     tg(F, -0.07, -0.15, 'lt.dome', 'DOME', 'Dome light');
     lbl(F, 0.0, -0.13, 'PANEL'); this.knob(F, 0.0, -0.15, { id: 'ovh.dim.panel', label: T('Panel lighting'), size: 0.008, ...this.sw('dim.panel') });
     lbl(F, 0.07, -0.13, 'FLOOD'); this.knob(F, 0.07, -0.15, { id: 'ovh.dim.flood', label: T('Flood lights'), size: 0.008, ...this.sw('dim.flood') });
-    F.text(0.24, -0.2, 'LIKASI N800', 0.0026, { color: '#d4d6d2', weight: 800, glow: false });
+    F.text(0.24, -0.2, this.name, 0.0026, { color: '#d4d6d2', weight: 800, glow: false });
     for (const P of [F, R]) for (const [sx, sy] of [[-0.35, h - 0.008], [0.35, h - 0.008], [-0.35, -h + 0.008], [0.35, -h + 0.008]]) P.screw(sx, sy, 0.0026);
   }
 
@@ -550,9 +575,9 @@ export class LikasiN800 extends Liner {
   private pedestal() {
     const k = this.k;
     const qf: V3 = [0, -0.16, 16.2], qr: V3 = [0, -0.19, 15.72], qv = norm([0, qf[1] - qr[1], qf[2] - qr[2]]), ql = Math.hypot(qf[1] - qr[1], qf[2] - qr[2]);
-    const Q = this.panel('quadrant', mul(add(qf, qr), 0.5), [1, 0, 0], qv, 0.4, ql, '#4a5157', 2400);
+    const Q = this.panel('quadrant', mul(add(qf, qr), 0.5), [1, 0, 0], qv, 0.4, ql, this.st.ped, 2400);
     const af: V3 = [0, -0.195, 15.71], ar: V3 = [0, -0.3, 15.0], av = norm([0, af[1] - ar[1], af[2] - ar[2]]), al = Math.hypot(af[1] - ar[1], af[2] - ar[2]);
-    const A = this.panel('aft', mul(add(af, ar), 0.5), [1, 0, 0], av, 0.4, al, '#4a5157', 2200);
+    const A = this.panel('aft', mul(add(af, ar), 0.5), [1, 0, 0], av, 0.4, al, this.st.ped, 2200);
     const D = k.to('ckDark');
     for (const s of [-1, 1]) {
       const x = s * 0.2;
@@ -567,7 +592,7 @@ export class LikasiN800 extends Liner {
     this.vhf(A, -0.095, y1, 'COM');
     this.vhf(A, 0.095, y1, 'NAV1');
     this.vhf(A, -0.095, y1 - 0.08, 'NAV2');
-    A.text(0.095, y1 - 0.08, 'LIKASI N800', 0.003, { color: '#d4d6d2', weight: 800, glow: false });
+    A.text(0.095, y1 - 0.08, this.name, 0.003, { color: '#d4d6d2', weight: 800, glow: false });
     this.firePanel(A, y1 - 0.18);
   }
   /** Thrust levers (one thrust setting in the simulation: both move together), speed brake, flaps, start levers, trim wheels. */
@@ -576,12 +601,13 @@ export class LikasiN800 extends Liner {
     const slot = (x: number, y0: number, y1: number) => Q.rect(x, (y0 + y1) / 2, 0.008, y1 - y0, { fill: '#050505' });
     const py = 0.06;
     // Thrust levers
-    for (const x of [-0.035, 0.035]) slot(x, py - 0.07, py + 0.08);
+    const four = this.def.spec.engines > 2, xs = four ? [-0.066, -0.022, 0.022, 0.066] : [-0.035, 0.035], gw = four ? 0.018 : 0.03;
+    for (const x of xs) slot(x, py - 0.07, py + 0.08);
     const tlGrip = (q: Kit, top: V3) => {
-      q.to('ckBlack').drum([top[0] - 0.03, top[1], top[2]], [top[0] + 0.03, top[1], top[2]], [[0, 0.012], [0.2, 0.016], [0.8, 0.016], [1, 0.012], [1, 0]], 14);
-      q.to('ckGrey').box(top[0], top[1] - 0.004, top[2] - 0.016, 0.03, 0.008, 0.004);
+      q.to('ckBlack').drum([top[0] - gw, top[1], top[2]], [top[0] + gw, top[1], top[2]], [[0, 0.012], [0.2, 0.016], [0.8, 0.016], [1, 0.012], [1, 0]], 14);
+      q.to('ckGrey').box(top[0], top[1] - 0.004, top[2] - 0.016, gw, 0.008, 0.004);
     };
-    for (const [i, x] of [[0, -0.035], [1, 0.035]] as const) this.slotLever(Q, x, py, { id: 'tl' + (i + 1), label: T('Thrust lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.tel?.throttle ?? 0, set: (v) => this.bus?.throttle(v), step: (d) => this.bus?.throttle(clamp01((this.tel?.throttle ?? 0) + d * 0.05)), text: (v) => `${Math.round(v * 100)} %`, len: 0.2, a0: -0.5, a1: 0.55, depth: 0.08, grip: tlGrip, r: 0.035, rate: 10 });
+    for (const [i, x] of xs.entries()) this.slotLever(Q, x, py, { id: 'tl' + (i + 1), label: T(four ? 'Thrust lever {0} (the four levers move together)' : 'Thrust lever {0} (both levers move together)', i + 1), stops: 0, get: () => this.tel?.throttle ?? 0, set: (v) => this.bus?.throttle(v), step: (d) => this.bus?.throttle(clamp01((this.tel?.throttle ?? 0) + d * 0.05)), text: (v) => `${Math.round(v * 100)} %`, len: 0.2, a0: -0.5, a1: 0.55, depth: 0.08, grip: tlGrip, r: 0.035, rate: 10 });
     txt(0, py + 0.1, 'FORWARD THRUST', 0.0017); txt(0, py - 0.085, 'IDLE', 0.0017);
     // Speed brake: down, armed, flight detent, up
     slot(-0.13, py - 0.06, py + 0.06);
@@ -607,7 +633,7 @@ export class LikasiN800 extends Liner {
     const slGrip = (q: Kit, top: V3) => { q.to('ckRed').box(top[0], top[1] - 0.006, top[2], 0.016, 0.02, 0.026); q.to('ckBlack').box(top[0], top[1] - 0.019, top[2], 0.012, 0.008, 0.02); };
     for (const [i, x] of [[0, -0.03], [1, 0.03]] as const) {
       slot(x, -0.15, -0.095);
-      this.slotLever(Q, x, -0.12, { id: 'start' + (i + 1), label: T('Engine {0} start lever (idle, cutoff)', i + 1), stops: 2, get: () => this.S('lever' + (i + 1)),
+      this.slotLever(Q, x, -0.12, { id: 'start' + (i + 1), label: T('Engine {0} start lever (idle, cutoff)', this.side(i)), stops: 2, get: () => this.S('lever' + (i + 1)),
         set: (v) => { if (v && this.fire[i]) { this.bus?.say('Engine fire switch pulled: fuel shut off', true); return; } this.sys?.set('lever' + (i + 1), v); },
         text: (v) => (v ? 'IDLE' : 'CUTOFF'), len: 0.06, a0: -0.5, a1: 0.25, depth: 0.02, grip: slGrip, r: 0.022, rate: 10 });
     }
@@ -632,7 +658,7 @@ export class LikasiN800 extends Liner {
   /** One CDU: screen, line select keys, function keys and the keyboard, all working; brightness knob, lights. */
   private cdu(Base: Panel, x: number, y: number, i: number) {
     Base.holes.push([x, y, CDU.w, CDU.h]);
-    const M = this.panel('cdu' + (i + 1), Base.at(x, y, -0.008), Base.u, Base.v, CDU.w, CDU.h, '#3d4349', 3400);
+    const M = this.panel('cdu' + (i + 1), Base.at(x, y, -0.008), Base.u, Base.v, CDU.w, CDU.h, this.st.unit, 3400);
     this.sidesOf(M, 0.008, 'ckBezel');
     const f = this.fms[i], ctx = (): FmsCtx => ({ bus: this.bus, t: this.tel, efis: this.efis[i], sys: this.sys });
     this.screen('cdu' + (i + 1), M, 0, CDU.sy, CDU.sw, CDU.sh, 480, 384, (c) => f.draw(c, 480, 384, ctx()), { hz: 5, bezel: 0.004, depth: -0.003, on: () => this.dc, bright: () => f.bright });
@@ -659,7 +685,7 @@ export class LikasiN800 extends Liner {
   private vhf(Base: Panel, x: number, y: number, which: 'COM' | 'NAV1' | 'NAV2') {
     const w = 0.17, h = 0.07, id = which.toLowerCase();
     Base.holes.push([x, y, w, h]);
-    const R = this.panel('vhf.' + id, Base.at(x, y, -0.006), Base.u, Base.v, w, h, '#3d4349', 3200);
+    const R = this.panel('vhf.' + id, Base.at(x, y, -0.006), Base.u, Base.v, w, h, this.st.unit, 3200);
     this.sidesOf(R, 0.006, 'ckBezel');
     const n = which === 'NAV2' ? 1 : 0, nav = this.nav[n];
     const pair = (): [number, number] => (which === 'COM' ? [this.bus?.com.tuned() ?? 118.1, this.comSby] : [nav[0], nav[1]]);
@@ -685,18 +711,18 @@ export class LikasiN800 extends Liner {
   /** Engine and APU fire switches: pulled, they shut off the fuel; lit red on a fire. */
   private firePanel(A: Panel, y: number) {
     A.text(0, y + 0.05, 'FIRE PROTECTION', 0.0022, { color: LAB, weight: 700 });
-    ([[-0.12, 0, 'ENG 1'], [0, 2, 'APU'], [0.12, 1, 'ENG 2']] as const).forEach(([x, i, name]) => {
+    ([[-0.12, 0, `ENG ${this.side(0)}`], [0, 2, 'APU'], [0.12, 1, `ENG ${this.side(1)}`]] as [number, number, string][]).forEach(([x, i, name]) => {
       const pos = (v: number): V3 => A.at(x, y, -v * 0.03);
       const node = this.part('FireSw' + i, pos(0), (q) => {
         q.to('ckMetal').beam([0, 0, 0], mul(A.n, 0.018), 0.008, 0.008);
         const c = mul(A.n, 0.024);
         q.to(i === 2 ? 'ckRed' : 'ckRed').beam(add(c, mul(A.u, -0.03)), add(c, mul(A.u, 0.03)), 0.016, 0.018);
       });
-      this.lever(node, { id: 'fire' + (i === 2 ? 'Apu' : i + 1), label: i === 2 ? T('APU fire switch (pull: fuel shut off)') : T('Engine {0} fire switch (pull: fuel shut off)', i + 1), kind: 'pull', stops: 2, get: () => this.fire[i],
+      this.lever(node, { id: 'fire' + (i === 2 ? 'Apu' : i + 1), label: i === 2 ? T('APU fire switch (pull: fuel shut off)') : T('Engine {0} fire switch (pull: fuel shut off)', this.side(i)), kind: 'pull', stops: 2, get: () => this.fire[i],
         set: (v) => { this.fire[i] = v; if (v) { if (i === 2) this.sys?.set('apu', 0); else this.sys?.set('lever' + (i + 1), 0); } },
         text: (v) => (v ? T('pulled') : T('in')), handle: (v) => add(pos(v), mul(A.n, 0.024)), pose: (nd, v) => { const p = pos(v); nd.position.set(p[0], p[1], p[2]); }, r: 0.028, rate: 10 });
       A.text(x, y - 0.026, name, 0.002, { color: LAB });
-      this.annLight(A, x, y + 0.028, 0.044, 0.01, [i === 2 ? 'APU FIRE' : `${name} OVHT`], RED, () => (i < 2 ? !!this.sys?.eng[i]?.fire : false));
+      this.annLight(A, x, y + 0.028, 0.044, 0.01, [i === 2 ? 'APU FIRE' : `${name} OVHT`], RED, () => (i < 2 ? this.engs(i).some((j) => !!this.sys?.eng[j]?.fire) : false));
     });
   }
 
@@ -714,15 +740,7 @@ export class LikasiN800 extends Liner {
     this.tiller(-0.95, 0.0, 15.85);
   }
   private consoles() {
-    const W = this.wallW, k = this.k;
-    for (const s of [-1, 1]) {
-      const rows: V3[][] = [], yt = 0.0;
-      for (const z of [14.8, 15.1, 15.4, 15.7, 16.0, 16.15]) rows.push([[s * (W(yt, z) - 0.004), yt, z], [s * 0.82, yt, z], [s * 0.82, FL + 0.01, z]]);
-      k.to('ckDark').loft(rows, { closed: false });
-      k.to('ckBlack').box(s * 0.95, yt, 15.05, 0.13, 0.05, 0.16);
-      k.to('ckGrey').box(s * 0.95, yt + 0.05, 15.05, 0.11, 0.004, 0.14);
-      k.to('ckGrey').box(s * 0.95, yt, 15.45, 0.16, 0.012, 0.22);
-    }
+    for (const s of [-1, 1]) this.sideConsole(s, this.wallW, 0.82, 0, FL, [14.8, 15.1, 15.4, 15.7, 16.0, 16.15], { front: 15.6 });
   }
 
   // ------------------------------------------------------------ every frame

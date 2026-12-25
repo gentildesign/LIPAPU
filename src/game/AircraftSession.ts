@@ -851,8 +851,9 @@ export class AircraftSession extends Session {
   }
   protected target(): CameraTarget {
     const s = this.sim, m = this.model;
-    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, eyeYaw: m.eyeYaw, eyeFov: m.eyeFov, cabin: m.cabin, wing: m.wing, gear: m.gear, onGround: s.onGround };
+    return { jet: this.jet, pose: s.pose, heading: s.heading, pitch: s.pitchAng, roll: s.rollAng, speed: s.speed, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, size: m.size, height: this.spec.gearHeight * 1.5, eye: m.eye, eyePitch: m.eyePitch, eyeYaw: m.eyeYaw, eyeFov: m.eyeFov, wing: m.wing, gear: m.gear, onGround: s.onGround };
   }
+  protected get wipers() { return this.cockpit?.wipers ?? 0; }
   /** Next seat or instrument view of the interactive cockpit. */
   protected seat(): boolean {
     const c = this.cockpit;

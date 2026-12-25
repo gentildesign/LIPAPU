@@ -13,8 +13,8 @@ export interface VoiceExtra {
   load: number;
 }
 export interface VoiceCtx extends VoiceExtra {
-  /** Flight deck, passenger cabin or outside. */
-  place: 'deck' | 'cabin' | 'out';
+  /** Flight deck or outside. */
+  place: 'deck' | 'out';
   /** Pitch change from the closing speed between aircraft and camera. */
   dop: number;
   dist: number;
@@ -57,7 +57,7 @@ abstract class Voice implements EngineVoice {
   /** Air over the airframe: speed, then the rush added by gear, flaps and air brakes. `ref` = cruise indicated speed. */
   protected air(t: Telemetry, x: VoiceCtx, ref: number, k = 1) {
     const inn = x.place !== 'out', q = clamp(t.ias / ref, 0, 1.6), fl = t.flaps / Math.max(1, t.flapSteps);
-    this.wind.set((x.place === 'deck' ? 0.34 : x.place === 'cabin' ? 0.2 : 0.1) * k * q * q, 380 + 700 * q);
+    this.wind.set((x.place === 'deck' ? 0.34 : 0.1) * k * q * q, 380 + 700 * q);
     this.flow.set((inn ? 0.9 : 0.35) * k * q * q * (t.gear * 0.55 + t.spoilers * 0.8 + fl * 0.35), 150 + 220 * q + t.spoilers * 60);
     this.roll.set(t.onGround ? clamp(t.speed / 60, 0, 1.2) * (inn ? 1 : 0.4) : 0, 90 + t.speed * 1.4);
     // Stick-shaker style stall warning, gear horn and overspeed clacker
@@ -105,22 +105,22 @@ export class FanVoice extends Voice {
     this.bypass = clamp01((S.engineR - 0.5) / 1.5);
   }
   update(_dt: number, t: Telemetry, x: VoiceCtx) {
-    const n = mean(t), k = clamp01((n - 0.1) / 0.9), f = this.pitch * x.dop, inn = x.place !== 'out', cab = x.place === 'cabin', by = this.bypass;
-    // Rear engines are barely heard from the cockpit and very present at the back of the cabin
-    const seat = x.place === 'deck' ? 1 - this.rear * 0.6 : 1.25;
+    const n = mean(t), k = clamp01((n - 0.1) / 0.9), f = this.pitch * x.dop, inn = x.place !== 'out', by = this.bypass;
+    // Rear engines are barely heard from the cockpit
+    const seat = 1 - this.rear * 0.6;
     this.roar.set((0.16 * k + 1.5 * k ** 2.4) * (inn ? 0.42 * seat : (0.7 + 0.5 * Math.max(0, x.back)) * (1.2 - by * 0.3)), lerp(130, inn ? 420 : 1200 - by * 350, k) * f);
     this.hiss.set((0.02 + 0.2 * k * k) * (inn ? 0.12 * seat : 1) * (n > 0.03 ? 1 : 0), lerp(900, 3400, k) * f);
     const front = 0.5 + 0.5 * Math.max(0, -x.back), w = clamp01(n * 5);
     this.whine.set(w * (inn ? 0.012 * seat : 0.055) * front, (320 + 2500 * n) * f);
     this.beat.set(w * (inn ? 0.007 * seat : 0.022) * front * (this.def.spec.engines > 1 ? 1 : 0), (320 + 2500 * n) * f * 1.0045);
     this.whine2.set(w * (inn ? 0.006 * seat : 0.028) * (1.25 - by * 0.5), (470 + 3720 * n) * f);
-    this.buzz.set(smoothstep(0.7, 0.98, n) * (inn ? (cab ? 0.075 : 0.045) : 0.06) * by * (0.4 + 0.6 * Math.max(0, inn ? 0.6 : -x.back)), (44 + 60 * n) * f);
+    this.buzz.set(smoothstep(0.7, 0.98, n) * (inn ? 0.045 : 0.06) * by * (0.4 + 0.6 * Math.max(0, inn ? 0.6 : -x.back)), (44 + 60 * n) * f);
     this.rev.set(x.reverse ? (0.2 + k) * (inn ? 0.55 : 0.8) : 0, (420 + 500 * k) * f);
     const st = t.engines.find((e) => e.starting && !e.running);
     this.starter.set(st ? (inn ? 0.012 : 0.03) : 0, 120 + (st?.n1 ?? 0) * 1500);
     this.starts(t, x, 1 + by);
     this.air(t, x, 130);
-    this.stage(inn ? 0.9 : x.att * 1.5, x.place === 'deck' ? 2600 : cab ? 1700 : 14000 * x.muffle);
+    this.stage(inn ? 0.9 : x.att * 1.5, x.place === 'deck' ? 2600 : 14000 * x.muffle);
   }
 }
 
@@ -162,7 +162,7 @@ export class PropVoice extends Voice {
     this.starter.set(st ? (inn ? 0.05 : 0.04) : 0, p ? 26 + Math.sin(this.s.ctx.currentTime * 24) * 7 : 200 + (st?.n1 ?? 0) * 1800);
     this.starts(t, x, 0.8);
     this.air(t, x, p ? 62 : 105, p ? 1.25 : 1);
-    this.stage(inn ? (p ? 1.05 : 0.95) : x.att * 1.5, x.place === 'deck' ? (p ? 3600 : 2400) : x.place === 'cabin' ? 1700 : 12000 * x.muffle);
+    this.stage(inn ? (p ? 1.05 : 0.95) : x.att * 1.5, x.place === 'deck' ? (p ? 3600 : 2400) : 12000 * x.muffle);
   }
 }
 

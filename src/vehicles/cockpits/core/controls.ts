@@ -64,15 +64,15 @@ export abstract class Deck extends Cockpit {
   // ------------------------------------------------------------ switches
   /** Bat-handle toggle switch, 2 or 3 positions; position 0 is down. */
   toggle(P: Panel, x: number, y: number, o: CtlOpt & { stops?: number; spring?: number; momentary?: number[]; big?: boolean; guardedBy?: () => boolean; mat?: string }) {
-    const stops = o.stops ?? 2, L = o.big ? 0.024 : 0.019, a = 0.42, R = o.big ? 0.0028 : 0.0023;
-    const B = this.bank('tog' + (o.big ? 'B' : '') + (o.mat ?? ''), (k) => {
+    const Z = P.zoom, stops = o.stops ?? 2, L = (o.big ? 0.024 : 0.019) * Z, a = 0.42, R = (o.big ? 0.0028 : 0.0023) * Z;
+    const B = this.bank('tog' + (o.big ? 'B' : '') + (Z > 1 ? 'Z' : '') + (o.mat ?? ''), (k) => {
       k.to(o.mat ?? 'ckChrome').drum([0, 0, 0.001], [0, 0, -L], [[0, R * 0.8], [0.62, R * 0.72], [0.8, R * 1.15], [0.95, R * 1.2], [1, R * 0.9], [1, 0]], 10);
     });
     // Mounting: hex nut and threaded collar, fixed
     const g = this.k.to('ckChrome');
-    g.drum(P.at(x, y, 0), P.at(x, y, -0.0025), [[0, 0.0058], [1, 0.0058], [1, 0]], 6);
-    g.drum(P.at(x, y, -0.0025), P.at(x, y, -0.0045), [[0, 0.0038], [1, 0.0036], [1, 0]], 10);
-    return this.add({ id: o.id, label: o.label, kind: 'toggle', p: P.at(x, y, -0.012), r: o.r ?? 0.011, stops, spring: o.spring, momentary: o.momentary, get: o.get, text: o.text,
+    g.drum(P.at(x, y, 0), P.at(x, y, -0.0025), [[0, 0.0058 * Z], [1, 0.0058 * Z], [1, 0]], 6);
+    g.drum(P.at(x, y, -0.0025), P.at(x, y, -0.0045), [[0, 0.0038 * Z], [1, 0.0036 * Z], [1, 0]], 10);
+    return this.add({ id: o.id, label: o.label, kind: 'toggle', p: P.at(x, y, -0.012), r: o.r ?? 0.011 * Z, stops, spring: o.spring, momentary: o.momentary, get: o.get, text: o.text,
       set: (v) => { if (o.guardedBy && !o.guardedBy()) { this.bus?.say(LOCKED, true); return; } o.set(v); } },
     { bank: B, rest: P.matAt(x, y, -0.0045), pose: (v) => [stops === 1 ? 0 : -a + (2 * a * v) / (stops - 1), 0, 0] });
   }
@@ -94,7 +94,7 @@ export abstract class Deck extends Cockpit {
   }
   /** Rotary selector with a pointer; `angles` (radians, 0 up, clockwise) for each position. */
   rotary(P: Panel, x: number, y: number, o: CtlOpt & { angles: number[]; labels?: string[]; size?: number; style?: 'bar' | 'round' | 'arrow'; mat?: string; spring?: number; momentary?: number[]; labelSize?: number; key?: boolean }) {
-    const r = o.size ?? 0.009, st = o.style ?? 'bar', key = `rot${st}${Math.round(r * 1e4)}${o.mat ?? ''}`;
+    const r = (o.size ?? 0.009) * P.zoom, st = o.style ?? 'bar', key = `rot${st}${Math.round(r * 1e4)}${o.mat ?? ''}`;
     const B = this.bank(key, (k) => {
       const g = k.to(o.mat ?? 'ckKnob');
       if (st === 'bar') {
@@ -110,7 +110,7 @@ export abstract class Deck extends Cockpit {
   }
   /** Continuous knob 0..1 (light dimmers, volumes); turns 270°. */
   knob(P: Panel, x: number, y: number, o: CtlOpt & { size?: number; mat?: string; ring?: boolean }) {
-    const r = o.size ?? 0.008, B = this.bank(`knob${Math.round(r * 1e4)}${o.mat ?? ''}`, (k) => {
+    const r = (o.size ?? 0.008) * P.zoom, B = this.bank(`knob${Math.round(r * 1e4)}${o.mat ?? ''}`, (k) => {
       const g = k.to(o.mat ?? 'ckKnob');
       g.drum([0, 0, 0], [0, 0, -0.011], [[0, r], [0.2, r * 1.03], [0.8, r * 1.0], [0.92, r * 0.92], [1, r * 0.82], [1, 0]], 24);
       k.to('ckWhite').quad([-r * 0.09, r * 0.25, -0.0112], [r * 0.09, r * 0.25, -0.0112], [r * 0.09, r * 0.8, -0.0112], [-r * 0.09, r * 0.8, -0.0112], [0, 0, -1]);
@@ -184,7 +184,7 @@ export abstract class Deck extends Cockpit {
    * The legend is painted again whenever what it shows changes.
    */
   latch(P: Panel, x: number, y: number, o: CtlOpt & { top?: () => Leg | null; bot?: () => Leg | null; w?: number; h?: number; momentary?: boolean; guardedBy?: () => boolean }) {
-    const w = o.w ?? 0.018, h = o.h ?? 0.015, ppm = 2600;
+    const w = (o.w ?? 0.018) * P.zoom, h = (o.h ?? 0.015) * P.zoom, ppm = 2600;
     const key = () => JSON.stringify([o.top?.(), o.bot?.()]);
     const uv = this.legend(Math.round(w * ppm), Math.round(h * ppm), key, (c, W, H, test) => paintPb(c, W, H, test, o.top?.() ?? null, o.bot?.() ?? null));
     this.boxOn(P, x, y, w + 0.003, h + 0.003, 0.0025, 'ckBlack');
@@ -197,6 +197,8 @@ export abstract class Deck extends Cockpit {
   }
   /** Annunciator light (not a control): lit text block on its lens. */
   annunciator(P: Panel, x: number, y: number, w: number, h: number, key: () => string, paint: (c: C2, W: number, H: number, test: boolean) => void, ppm = 2400) {
+    const z = 1 + (P.zoom - 1) * 0.7;
+    w *= z; h *= z;
     const uv = this.legend(Math.round(w * ppm), Math.round(h * ppm), key, paint);
     this.boxOn(P, x, y, w + 0.002, h + 0.002, 0.003, 'ckBlack', 0, false);
     this.faceOn(P, x, y, w, h, -0.003, 'ckLegend', uv);

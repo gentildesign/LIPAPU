@@ -31,7 +31,7 @@ export interface Step {
 }
 
 const V = new Vector3(), S2 = new Vector3();
-const VIEWS: CameraMode[] = ['cockpit', 'cabin', 'chase', 'wing', 'gear', 'cinematic', 'free'];
+const VIEWS: CameraMode[] = ['cockpit', 'chase', 'wing', 'gear', 'cinematic', 'free'];
 
 /** What every playable session shares: physics clock, camera, weather effects, objectives, scoring and saving. */
 export abstract class Session {
@@ -172,12 +172,14 @@ export abstract class Session {
     this.project();
     this.name(dt);
     this.sound(dt, t);
-    this.stage.post.lensRain = atmo.rain * (this.rig.mode === 'cabin' ? 0 : this.rig.mode === 'cockpit' ? 0.3 : 0.16);
+    this.stage.post.lensRain = atmo.rain * (this.rig.mode === 'cockpit' ? (this.wipers ? 0.07 : 0.3) : 0.16);
     this.saveT += dt;
     if (this.saveT > 5) { this.saveT = 0; this.flushStats(); if (!this.mission) save.set({ spot: this.snapshot() }); for (const a of checkAchievements()) { toast(T('Achievement: {0}', a), 'unlock', 6000); audio.play('unlock'); } }
     if (this.endIn >= 0) { this.endIn -= dt; if (this.endIn < 0) { this.endIn = 0; this.conclude(); } }
   }
 
+  /** Windshield wipers of the cockpit: they clear the rain from the pilot's view. */
+  protected get wipers() { return 0; }
   /** The cockpit view key pressed again: next seat or instrument view, when the vehicle has several. */
   protected seat(): boolean {
     return false;

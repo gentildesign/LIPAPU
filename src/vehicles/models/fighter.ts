@@ -80,8 +80,7 @@ export class FighterModel implements VehicleModel {
   private screenT = 0;
   private t = 0;
   readonly wingTip: V3;
-  readonly modes: CameraMode[] = CAMERA_MODES.filter((m) => m !== 'cabin');
-  readonly cabin = null;
+  readonly modes: CameraMode[] = CAMERA_MODES;
   readonly wing: { p: V3; to: V3 };
   readonly gear: { p: V3; to: V3 };
   private spots: HotSpot[] = [];

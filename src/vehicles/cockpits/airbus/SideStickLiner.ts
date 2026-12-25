@@ -13,12 +13,20 @@ import { drawClock, drawIesi, drawRms } from '../atr72/displays';
 import type { Palette, Panel } from '../core/Cockpit';
 import { AMBER, BLUE, GREEN, RED, WHITE } from '../core/controls';
 import { DEG, drawNd, drawPfd, FT, KT, RAD } from '../liner/efis';
+import type { LinerStyle } from '../liner/style';
 import { CDU, cduKeys, Fms, type FmsCtx } from '../liner/fms';
 import { Liner, type PbOpt } from '../liner/Liner';
 import { drawGauge, drawWindow } from '../n800/displays';
 import { drawEwd, drawSd, SD_PAGES, type SdPage } from './ecam';
 
-const PAL: Palette = { panel: '#56687a', dark: '#26303a', frame: '#8b98a5', trim: '#c4c1b8', seat: '#363b42', cloth: '#4d5a68', floor: '#383b40', knob: '#1a1c1e', label: '#f2f2ee', glow: [1, 0.95, 0.86] };
+/** Okapi and Bonobo: blue-grey panels. */
+const STYLE: LinerStyle = { pal: { panel: '#56687a', dark: '#26303a', frame: '#8b98a5', trim: '#c4c1b8', seat: '#363b42', cloth: '#4d5a68', floor: '#383b40', knob: '#1a1c1e', label: '#f2f2ee', glow: [1, 0.95, 0.86] }, glare: '#2b333b', ovh: '#4d5f70', ped: '#3f4c58', unit: '#2c3640' };
+const light = [1, 0.94, 0.82] as [number, number, number];
+/** The long carbon-winged twin has large displays that touch; the business jet is dressed in black and tan leather. */
+export const STICK_STYLES: Record<string, LinerStyle> = {
+  x900: { pal: { panel: '#474f58', dark: '#1d2227', frame: '#8f979f', trim: '#c8c5bc', seat: '#2a2f36', cloth: '#5a6470', floor: '#33363b', knob: '#141618', label: '#f4f4f0', glow: light }, glare: '#22282e', ovh: '#4a535c', ped: '#434b54', unit: '#272d33', big: true },
+  bizjet: { pal: { panel: '#2b2d30', dark: '#141517', frame: '#54575b', trim: '#cdbfa6', seat: '#6d5238', cloth: '#a07f58', floor: '#4a3d30', knob: '#0f1011', label: '#f4f1e8', glow: light }, glare: '#191b1d', ovh: '#2f3235', ped: '#26282b', unit: '#1d1f21' },
+};
 const LAB = '#f1f1ec';
 /** Half distance between the seats. */
 const XS = 0.53;
@@ -92,11 +100,11 @@ export class SideStickLiner extends Liner {
   private irInit = false;
   private wxOn = 0;
 
-  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef) {
-    super(b, D, home, def, PAL);
+  constructor(b: ModelBuilder, D: Dims, home: TransformNode, def: VehicleDef, private readonly st: LinerStyle = STYLE) {
+    super(b, D, home, def, st.pal);
     const eye = pilotEye(D);
     this.EY = eye[1]; this.EZ = eye[2]; this.FL = this.EY - 1.224;
-    this.wide = def.id === 'wide';
+    this.wide = def.id === 'wide' || def.id === 'x900';
     this.fms = [0, 1, 2].slice(0, this.wide ? 3 : 2).map(() => new Fms('airbus', def.spec.ceiling));
     this.efis[0].range = this.efis[1].range = 20;
     const { EY, EZ } = this;
@@ -155,18 +163,19 @@ export class SideStickLiner extends Liner {
   private mainPanel() {
     const { EY, EZ, FL } = this, lean = 0.15, v: V3 = [0, Math.cos(lean), Math.sin(lean)], o: V3 = [0, EY - 0.474, EZ + 0.74];
     const at = (x: number, y: number): V3 => add(o, add([x, 0, 0], mul(v, y)));
-    const L = this.panel('mainL', at(-0.55, 0), [1, 0, 0], v, 0.62, 0.52, PAL.panel, 2400);
-    const C = this.panel('mainC', at(0, 0), [1, 0, 0], v, 0.48, 0.52, PAL.panel, 2400);
-    const R = this.panel('mainR', at(0.55, 0), [1, 0, 0], v, 0.62, 0.52, PAL.panel, 2400);
+    const L = this.panel('mainL', at(-0.55, 0), [1, 0, 0], v, 0.62, 0.52, this.st.pal.panel, 2400);
+    const C = this.panel('mainC', at(0, 0), [1, 0, 0], v, 0.48, 0.52, this.st.pal.panel, 2400);
+    const R = this.panel('mainR', at(0.55, 0), [1, 0, 0], v, 0.62, 0.52, this.st.pal.panel, 2400);
     const k = this.k, W = this.wallW;
     // Outboard wings of the panel, turned towards the pilots, then a closure to the walls
     const phi = 0.45, ww = 0.3;
     for (const s of [-1, 1]) {
       const u: V3 = [Math.cos(phi), 0, -s * Math.sin(phi)], dv = v[0] * u[0] + v[1] * u[1] + v[2] * u[2], vw = norm([v[0] - dv * u[0], v[1] - dv * u[1], v[2] - dv * u[2]]);
       const out: V3 = [s * Math.cos(phi), 0, -Math.sin(phi)], c = add(at(s * 0.86, 0), mul(out, ww / 2));
-      const Wg = this.panel(s < 0 ? 'wingL' : 'wingR', c, u, vw, ww, 0.52, PAL.panel, 1400);
+      const Wg = this.panel(s < 0 ? 'wingL' : 'wingR', c, u, vw, ww, 0.52, this.st.pal.panel, 2200);
       for (const [sx, sy] of [[-0.14, 0.25], [0.14, 0.25], [-0.14, -0.25], [0.14, -0.25]]) Wg.screw(sx, sy, 0.0026);
-      Wg.text(0, -0.2, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#d4d6d2', weight: 700, glow: false });
+      this.sidePanel(Wg, s < 0 ? 0 : 1, LAB);
+      Wg.text(0, -0.242, s < 0 ? 'CAPT' : 'F/O', 0.003, { color: '#d4d6d2', weight: 700, glow: false });
       k.to('ckDark').beam(at(s * 0.86, -0.26), at(s * 0.86, 0.26), 0.012, 0.006);
       const A = Wg.at(s * ww / 2, 0.26), B = Wg.at(s * ww / 2, -0.26);
       k.to('ckDark').quad(A, B, [s * (W(B[1], B[2] - 0.06) - 0.004), B[1], B[2] - 0.06], [s * (W(A[1], A[2] - 0.06) - 0.004), A[1], A[2] - 0.06], [-s, 0, -1]);
@@ -174,9 +183,10 @@ export class SideStickLiner extends Liner {
     const knee: V3[][] = [];
     for (let i = 0; i <= 10; i++) { const u = -1 + i / 5; knee.push([at(u * 0.86, -0.26), [u * (W(EY - 1.034, EZ + 0.84) - 0.005), EY - 1.034, EZ + 0.84], [u * (W(FL + 0.01, EZ + 0.88) - 0.005), FL + 0.01, EZ + 0.88]]); }
     k.to('ckDark').loft(knee, { closed: false });
+    const big = !!this.st.big, ds = big ? 0.204 : 0.188;
     // Six display units: PFD and ND of each pilot, engine and warning display, system display
     const du = (id: string, P: Panel, x: number, y: number, i: number, draw: (c: CanvasRenderingContext2D, t: Telemetry) => void, on: () => boolean) =>
-      this.screen(id, P, x, y, 0.17, 0.17, 640, 640, draw, { hz: 12, bezel: 0.018, depth: -0.004, on, bright: () => 0.2 + this.bright[i] * 0.85 });
+      this.screen(id, P, x, y, ds, ds, 640, 640, draw, { hz: 12, bezel: big ? 0.007 : 0.014, depth: -0.004, on, bright: () => 0.2 + this.bright[i] * 0.85 });
     const pw = (n: 'pfd' | 'mfd' | 'ess') => () => !!this.sys?.powered(n);
     du('du1', L, -0.11, 0.11, 0, (c, t) => (this.xfr[0] ? this.ndDraw(c, t, 0) : this.pfdDraw(c, t, 0)), pw('pfd'));
     du('du2', L, 0.11, 0.11, 1, (c, t) => (this.xfr[0] ? this.pfdDraw(c, t, 0) : this.ndDraw(c, t, 0)), pw('mfd'));
@@ -201,6 +211,8 @@ export class SideStickLiner extends Liner {
       this.knob(P, X(0.265), -0.14, { id: 'spk' + (i + 1), label: T('Loudspeaker volume: radio voice'), size: 0.0075, get: () => settings.get().radioVolume, set: (q) => settings.set({ radioVolume: q }) });
       for (const [sx, sy] of [[-0.3, 0.25], [0.3, 0.25], [-0.3, -0.25], [0.3, -0.25]]) P.screw(sx, sy, 0.0026);
     }
+    this.tray(L, 0.02, -0.19, 0.4, 0);
+    this.tray(R, -0.02, -0.19, 0.4, 1);
     // Panel lighting on the captain's panel
     L.text(-0.2, -0.115, 'INTEG LT', 0.0017, { color: LAB });
     this.knob(L, -0.2, -0.14, { id: 'mp.integ', label: T('Panel lighting'), size: 0.0075, ...this.sw('dim.mainInteg') });
@@ -280,11 +292,11 @@ export class SideStickLiner extends Liner {
   private glareshield() {
     const { EY, EZ } = this, lean = 0.35, v: V3 = [0, Math.cos(lean), Math.sin(lean)], o: V3 = [0, EY - 0.169, EZ + 0.65], n: V3 = [0, Math.sin(lean), -Math.cos(lean)];
     const at = (x: number): V3 => add(o, [x, 0, 0]);
-    const G1 = this.panel('gs1', at(-0.635), [1, 0, 0], v, 0.23, 0.09, '#2b333b', 2800);
-    const E1 = this.panel('efis1', at(-0.42), [1, 0, 0], v, 0.2, 0.09, '#2b333b', 3000);
-    const F = this.panel('fcu', at(0), [1, 0, 0], v, 0.64, 0.09, '#2b333b', 3000);
-    const E2 = this.panel('efis2', at(0.42), [1, 0, 0], v, 0.2, 0.09, '#2b333b', 3000);
-    const G2 = this.panel('gs2', at(0.635), [1, 0, 0], v, 0.23, 0.09, '#2b333b', 2800);
+    const G1 = this.panel('gs1', at(-0.635), [1, 0, 0], v, 0.23, 0.09, this.st.glare, 2800);
+    const E1 = this.panel('efis1', at(-0.42), [1, 0, 0], v, 0.2, 0.09, this.st.glare, 3000);
+    const F = this.panel('fcu', at(0), [1, 0, 0], v, 0.64, 0.09, this.st.glare, 3000);
+    const E2 = this.panel('efis2', at(0.42), [1, 0, 0], v, 0.2, 0.09, this.st.glare, 3000);
+    const G2 = this.panel('gs2', at(0.635), [1, 0, 0], v, 0.23, 0.09, this.st.glare, 2800);
     const k = this.k, W = this.wallW;
     const b0 = add(o, mul(v, -0.045)), t0 = add(o, mul(v, 0.045)), mainTop: V3 = [0, EY - 0.474 + 0.26 * Math.cos(0.15), EZ + 0.74 + 0.26 * Math.sin(0.15)];
     for (const s of [-1, 1]) {
@@ -396,7 +408,7 @@ export class SideStickLiner extends Liner {
     this.encoder(P, 0.215, -0.012, { id: 'fcu.vs', label: lab('Vertical speed knob (turn: set; left click: push, level off; right click: pull, vertical speed)'), size: 0.0085,
       step: (d) => this.vsKnob(d), press: (d) => this.vsPush(d > 0), text: () => (this.trkFpa ? `${this.fpa.toFixed(1)}°` : `${Math.round(((a()?.vs ?? 0) * FT * 60) / 100) * 100} ft/min`) });
     key(0.275, -0.012, 'APPR', 'Approach (localizer and glide slope)', () => this.bus?.ap.approach(), () => !!a()?.appr && a()?.vert !== 'ALT');
-    txt(0.275, 0.03, this.wide ? 'BONOBO' : 'OKAPI', 0.0018);
+    txt(0.275, 0.03, this.def.name.split(' ')[0].toUpperCase(), 0.0018);
   }
   // Flight control unit logic
   private gate(): boolean {
@@ -495,13 +507,14 @@ export class SideStickLiner extends Liner {
   // ------------------------------------------------------------ overhead panel
   private overhead() {
     const { EY, EZ } = this, front: V3 = [0, EY + 0.586, EZ + 0.58], rear: V3 = [0, EY + 0.916, EZ - 0.52], v = norm([0, rear[1] - front[1], rear[2] - front[2]]), len = Math.hypot(rear[1] - front[1], rear[2] - front[2]);
-    const F = this.panel('ovhF', add(front, mul(v, len / 4)), [1, 0, 0], v, 0.72, len / 2, '#4d5f70', 2400);
-    const R = this.panel('ovhR', add(front, mul(v, (3 * len) / 4)), [1, 0, 0], v, 0.72, len / 2, '#4d5f70', 2400);
+    const F = this.panel('ovhF', add(front, mul(v, len / 4)), [1, 0, 0], v, 0.72, len / 2, this.st.ovh, 2400);
+    const R = this.panel('ovhR', add(front, mul(v, (3 * len) / 4)), [1, 0, 0], v, 0.72, len / 2, this.st.ovh, 2400);
+    F.zoom = R.zoom = 1.32;
     this.sidesOf(F, 0.3, 'ckLiningD'); this.sidesOf(R, 0.3, 'ckLiningD');
     const h = len / 4;
     const sec = (P: Panel, x: number, y: number, s: string, w = 0.2) => { P.text(x, y, s, 0.0024, { color: LAB, weight: 700 }); P.line([[x - w / 2, y - 0.007], [x + w / 2, y - 0.007]], LAB, 0.0005); };
     const lbl = (P: Panel, x: number, y: number, s: string, sz = 0.0017) => P.text(x, y, s, sz, { color: LAB });
-    const pbs = (P: Panel, y: number, list: [number, string, string, string, PbOpt?][]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.018, name); this.pbSw(P, x, y, id, what, { w: 0.021, h: 0.018, ...(o ?? {}) }); });
+    const pbs = (P: Panel, y: number, list: [number, string, string, string, PbOpt?][]) => list.forEach(([x, id, name, what, o]) => { lbl(P, x, y + 0.0215, name); this.pbSw(P, x, y, id, what, { w: 0.021, h: 0.018, ...(o ?? {}) }); });
     const run = (i: number) => !!this.tel?.engines[i]?.running;
     const lo = (i: number) => (this.sys?.hyd[i] ?? 1) < 0.5;
     // --- aft half: inertial references, fire, hydraulics, fuel, electrics
@@ -622,7 +635,7 @@ export class SideStickLiner extends Liner {
   private pedestal() {
     const { EY, EZ, FL } = this, k = this.k;
     const pf: V3 = [0, EY - 0.74, EZ + 0.7], pq: V3 = [0, EY - 0.88, EZ + 0.36], pr: V3 = [0, EY - 0.9, EZ - 0.02], pa: V3 = [0, EY - 0.98, EZ - 0.55];
-    const seg = (id: string, a: V3, b: V3, ppm: number) => { const v = norm([0, a[1] - b[1], a[2] - b[2]]), l = Math.hypot(a[1] - b[1], a[2] - b[2]); return { P: this.panel(id, mul(add(a, b), 0.5), [1, 0, 0], v, 0.42, l, '#3f4c58', ppm), l }; };
+    const seg = (id: string, a: V3, b: V3, ppm: number) => { const v = norm([0, a[1] - b[1], a[2] - b[2]]), l = Math.hypot(a[1] - b[1], a[2] - b[2]); return { P: this.panel(id, mul(add(a, b), 0.5), [1, 0, 0], v, 0.42, l, this.st.ped, ppm), l }; };
     const Fp = seg('pedF', pf, pq, 2400), Qp = seg('quadrant', pq, pr, 2400), Ap = seg('pedAft', pr, pa, 2200);
     const D = k.to('ckDark');
     for (const s of [-1, 1]) {
@@ -641,14 +654,14 @@ export class SideStickLiner extends Liner {
     for (const i of [0, 1]) this.rmp(A, i ? 0.103 : -0.103, at - 0.06, i);
     this.wxPanel(A, 0, at - 0.16);
     if (this.wide) this.mcdu(A, 0, at - 0.2 - CDU.h / 2 - 0.02, 2);
-    else A.text(0, at - 0.26, 'OKAPI N200', 0.0035, { color: '#d4d6d2', weight: 800, glow: false });
+    else A.text(0, at - 0.26, this.def.name.toUpperCase(), 0.0035, { color: '#d4d6d2', weight: 800, glow: false });
     for (const P of [F, Qp.P, A]) for (const sx of [-0.195, 0.195]) for (const sy of [-P.h / 2 + 0.01, P.h / 2 - 0.01]) P.screw(sx, sy, 0.0024);
   }
   /** ECAM control panel: system pages, clear, recall, emergency cancel, take-off configuration test, display brightness. */
   private ecamCp(Base: Panel, x: number, y: number) {
     const w = 0.4, h = 0.07;
     Base.holes.push([x, y, w, h]);
-    const P = this.panel('ecamCp', Base.at(x, y, -0.005), Base.u, Base.v, w, h, '#2b333b', 3400);
+    const P = this.panel('ecamCp', Base.at(x, y, -0.005), Base.u, Base.v, w, h, this.st.glare, 3400);
     this.sidesOf(P, 0.005, 'ckBezel');
     const lab = (n: string) => `${T('ECAM control panel')} — ${T(n)}`;
     const key = (kx: number, ky: number, name: string, label: string, act: () => void, on: () => boolean, kw = 0.03) => {
@@ -793,7 +806,7 @@ export class SideStickLiner extends Liner {
   /** One MCDU: screen, line select keys, function keys and the keyboard, all working; lights. */
   private mcdu(Base: Panel, x: number, y: number, i: number) {
     Base.holes.push([x, y, CDU.w, CDU.h]);
-    const M = this.panel('mcdu' + (i + 1), Base.at(x, y, -0.008), Base.u, Base.v, CDU.w, CDU.h, '#2c3640', 3400);
+    const M = this.panel('mcdu' + (i + 1), Base.at(x, y, -0.008), Base.u, Base.v, CDU.w, CDU.h, this.st.unit, 3400);
     this.sidesOf(M, 0.008, 'ckBezel');
     const f = this.fms[i]!, ctx = (): FmsCtx => ({ bus: this.bus, t: this.tel, efis: this.efis[Math.min(i, 1)]!, sys: this.sys });
     this.screen('mcdu' + (i + 1), M, 0, CDU.sy, CDU.sw, CDU.sh, 480, 384, (c) => f.draw(c, 480, 384, ctx()), { hz: 5, bezel: 0.004, depth: -0.003, on: () => this.dc, bright: () => f.bright });
@@ -816,7 +829,7 @@ export class SideStickLiner extends Liner {
   private rmp(Base: Panel, x: number, y: number, i: number) {
     const w = 0.15, h = 0.09;
     Base.holes.push([x, y, w, h]);
-    const R = this.panel('rmp' + (i + 1), Base.at(x, y, -0.006), Base.u, Base.v, w, h, '#2c3640', 3400);
+    const R = this.panel('rmp' + (i + 1), Base.at(x, y, -0.006), Base.u, Base.v, w, h, this.st.unit, 3400);
     this.sidesOf(R, 0.006, 'ckBezel');
     const com = (): [number, number] => [i === 0 ? (this.bus?.com.tuned() ?? 118.1) : 121.5, this.comSby[i] ?? 118];
     this.screen('rmp' + (i + 1), R, -0.012, 0.018, 0.1, 0.036, 440, 158, (c) => drawRms(c, 440, 158, com(), this.nav[i]!, this.rmsSel[i] ?? 0), { hz: 4, bezel: 0.003, depth: -0.002, on: () => this.dc });
@@ -849,7 +862,7 @@ export class SideStickLiner extends Liner {
   private wxPanel(Base: Panel, x: number, y: number) {
     const w = 0.2, h = 0.05;
     Base.holes.push([x, y, w, h]);
-    const P = this.panel('wxr', Base.at(x, y, -0.005), Base.u, Base.v, w, h, '#2c3640', 3000);
+    const P = this.panel('wxr', Base.at(x, y, -0.005), Base.u, Base.v, w, h, this.st.unit, 3000);
     this.sidesOf(P, 0.005, 'ckBezel');
     P.text(-0.07, 0.016, 'WX RADAR', 0.0019, { color: LAB, weight: 700 });
     this.rotary(P, -0.02, -0.004, { id: 'wxr.sys', label: T('Weather radar (off, system 1, system 2)'), angles: [-0.6, 0, 0.6], labels: ['1', 'OFF', '2'], labelSize: 0.0013, size: 0.0075, get: () => this.wxOn, set: (q) => { this.wxOn = q; for (const e of this.efis) e.wx = q !== 1; } });
@@ -871,15 +884,11 @@ export class SideStickLiner extends Liner {
     }
   }
   private consoles() {
-    const W = this.wallW, k = this.k, { EY, EZ, FL } = this, yt = EY - 0.72;
+    const k = this.k, { EY, EZ, FL } = this, yt = EY - 0.72;
     for (const s of [-1, 1]) {
-      const rows: V3[][] = [];
-      for (const z of [EZ - 0.72, EZ - 0.42, EZ - 0.12, EZ + 0.18, EZ + 0.48, EZ + 0.63]) rows.push([[s * (W(yt, z) - 0.004), yt, z], [s * 0.82, yt, z], [s * 0.82, FL + 0.01, z]]);
-      k.to('ckDark').loft(rows, { closed: false });
-      // Armrest and the stick plinth, the folded table, the document holder
-      k.to('ckBlack').box(s * 0.93, yt + 0.008, EZ + 0.28, 0.16, 0.016, 0.26);
-      k.to('ckGrey').box(s * 0.93, yt + 0.0, EZ - 0.05, 0.16, 0.012, 0.22);
-      k.to('ckBlack').box(s * 0.95, yt + 0.04, EZ - 0.42, 0.12, 0.08, 0.16);
+      this.sideConsole(s, this.wallW, 0.82, yt, FL, [EZ - 0.72, EZ - 0.42, EZ - 0.12, EZ + 0.18, EZ + 0.48, EZ + 0.63], { front: EZ + 0.06 });
+      // Plinth of the side stick
+      k.to('ckBlack').box(s * 0.93, yt + 0.004, EZ + 0.28, 0.16, 0.016, 0.26);
     }
   }
 

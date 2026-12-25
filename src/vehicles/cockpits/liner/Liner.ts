@@ -1,16 +1,20 @@
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { T } from '@/core/i18n';
 import { clamp, clamp01, lerp } from '@/core/math';
 import type { Telemetry } from '@/core/types';
-import { add, mul, norm, type Kit, type V3 } from '@/engine/Geo';
+import { add, cross, mul, norm, type Kit, type V3 } from '@/engine/Geo';
 import type { VehicleDef } from '../../catalog';
 import type { ModelBuilder } from '../../models/common';
 import type { Dims } from '../../models/shapes';
-import type { Palette, Panel } from '../core/Cockpit';
+import { FONT, type Palette, type Panel } from '../core/Cockpit';
 import { AMBER, Deck, paintAnn, paintPb, RED, type Leg } from '../core/controls';
 import type { Ctl } from '../core/types';
+import { live } from '@/game/state';
+import { settings } from '@/settings/SettingsManager';
+import { atmo } from '@/weather/atmosphere';
 import { efisSide, FT, KT, type EfisSide } from './efis';
+import { drawAirspeed, drawAltimeter, drawCabinAlt, drawRadio, drawRmi, drawVertical } from './rounds';
 
 /** Shape of a flight deck: flat windshield panes in a V, side windows in the walls, roof, floor, rear bulkhead. */
 export interface Cab {
@@ -40,17 +44,35 @@ export abstract class Liner extends Deck {
   /** Controls carried by a moving part: their pick point follows it. */
   protected carried: { c: Ctl; node: TransformNode; p: V3 }[] = [];
   protected trimHeld = 0;
+  wipers = 0;
 
   constructor(b: ModelBuilder, D: Dims, home: TransformNode, readonly def: VehicleDef, pal: Palette) {
     super(b, D, home, pal);
     const both = (m: { backFaceCulling: boolean; twoSidedLighting: boolean }) => { m.backFaceCulling = false; m.twoSidedLighting = true; };
+    // Seen from both sides: under the panel and along the consoles nothing may let the ground through
+    this.surface('ckDark', pal.dark, 0.78, 0, both);
     this.surface('ckLining', pal.trim, 0.82, 0, both);
     this.surface('ckLiningD', pal.dark, 0.85, 0, both);
     this.surface('ckGlare', '#17191a', 0.95, 0, both);
     this.surface('ckCarpet', pal.floor, 0.98, 0, both);
     this.surface('ckHead', '#d9d4c8', 0.92, 0, both);
     this.surface('ckPost', '#5a5f64', 0.7, 0, both);
-    this.surface('ckSheep', '#9a9284', 0.98);
+    this.surface('ckSheep', '#7d7a74', 0.98, 0, (m) => { m.albedoTexture = this.b.canvas('ckFleece', 256, 256, (c) => {
+      c.fillStyle = '#d8d4cc'; c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 9000; i++) { const q = Math.random(); c.strokeStyle = `rgba(${q > 0.45 ? '255,253,248' : '150,143,132'},${0.08 + Math.random() * 0.14})`; const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); c.stroke(); }
+    }); });
+    this.surface('ckSide', pal.panel, 0.8, 0, both);
+    this.surface('ckCard', '#e6e3d6', 0.8, 0, (m) => { m.albedoTexture = this.b.canvas('ckCheck', 512, 308, (c) => {
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 512, 308); c.fillStyle = '#17191b'; c.textBaseline = 'middle';
+      c.font = `700 30px ${FONT}`; c.textAlign = 'center'; c.fillText('BEFORE TAKEOFF', 256, 30); c.fillRect(60, 48, 392, 2);
+      c.font = `600 25px ${FONT}`;
+      ['FLAPS|SET', 'TRIM|SET', 'FLIGHT CONTROLS|CHECKED', 'AUTOBRAKE|RTO'].forEach((l, i) => { const [a, b] = l.split('|'); c.textAlign = 'left'; c.fillText(a, 26, 74 + i * 29); c.textAlign = 'right'; c.fillText(b, 486, 74 + i * 29); });
+      c.font = `700 30px ${FONT}`; c.textAlign = 'center'; c.fillText('LANDING', 256, 206); c.fillRect(60, 223, 392, 2);
+      c.font = `600 25px ${FONT}`;
+      ['GEAR|DOWN', 'FLAPS|SET'].forEach((l, i) => { const [a, b] = l.split('|'); c.textAlign = 'left'; c.fillText(a, 26, 248 + i * 29); c.textAlign = 'right'; c.fillText(b, 486, 248 + i * 29); });
+    }); });
+    this.surface('ckBook', '#8e1f1a', 0.7);
+    this.surface('ckOxy', '#9b3a22', 0.6);
     this.surface('ckGrip', '#121212', 0.62);
     this.surface('ckBezel', '#2a2d30', 0.5, 0.1);
     this.surface('ckLogo', '#bfc4c8', 0.25, 0.8);
@@ -125,7 +147,19 @@ export abstract class Liner extends Deck {
       L.beam(add(b, [-s * 0.016, 0, -0.012]), add(c, [-s * 0.016, 0, -0.012]), 0.06, 0.034);
       L.beam(add(a, [-s * 0.004, 0, -0.014]), add(d, [-s * 0.004, 0, -0.014]), 0.034, 0.022);
       // Windshield wiper resting on the outside of the pane
-      k.to('ckBlack').beam(add(a, [s * 0.05, 0.02, 0.012]), add(a, [s * 0.36, 0.05, 0.012 - (w.zb0 - w.zbc) * 0.4]), 0.012, 0.006);
+      const ft = add(a, [s * 0.05, 0.02, 0.016]), arm: V3 = [s * 0.36, 0.03, -(w.zb0 - w.zbc) * 0.4], ax = norm(cross(add(b, mul(a, -1)), add(d, mul(a, -1)))), axis = new Vector3(...ax);
+      const wip = this.part('Wiper' + s, ft, (q) => {
+        q.to('ckBlack').beam([0, 0, 0], mul(arm, 0.55), 0.012, 0.008);
+        q.to('ckBlack').beam(mul(arm, 0.3), arm, 0.01, 0.006);
+        q.to('ckRubber').beam(add(mul(arm, 0.3), mul(ax, -0.004)), add(arm, mul(ax, -0.004)), 0.005, 0.006);
+      });
+      let ph = 0;
+      this.follow(wip, (nd, dt) => {
+        // A last sweep brings the arm back to its rest when the wipers are switched off
+        if (this.wipers || Math.sin(ph / 2) > 0.03) ph = (ph + dt * (this.wipers > 1 ? 7 : 4)) % (Math.PI * 2);
+        else ph = 0;
+        nd.rotationQuaternion = Quaternion.RotationAxis(axis, s * (0.5 - 0.5 * Math.cos(ph)) * 1.15);
+      });
     }
     // Rows along the cab; the last one is the front edge, which follows the corner post
     const sides = C.side.flatMap((q) => [q.z1, q.z0 ?? w.ztc]), zs: number[] = [];
@@ -170,6 +204,10 @@ export abstract class Liner extends Deck {
     const gl: V3[][] = [];
     for (let i = 0; i <= 12; i++) { const u = -1 + i / 6, x = u * (Xc(w.yb) - 0.004); gl.push([[x, C.glare.y, C.glare.z], [x, lerp(C.glare.y, w.yb, 0.65), lerp(C.glare.z, zv(x, w.yb), 0.5)], [x, w.yb + 0.003, zv(x, w.yb) - 0.006]]); }
     k.to('ckGlare').loft(gl, { closed: false });
+    // Closure behind the instrument panel, under the foot of the windshield: nothing shows between the panels
+    const fw: V3[][] = [];
+    for (let i = 0; i <= 12; i++) { const u = -1 + i / 6, x = u * (Xc(w.yb) - 0.002); fw.push([[x, w.yb + 0.004, zv(x, w.yb) - 0.004], [u * (W(w.yb - 0.42, w.zbc) - 0.002), w.yb - 0.42, zv(x, w.yb) - 0.004], [u * (W(C.floor, w.zbc) - 0.002), C.floor, zv(x, w.yb) - 0.004]]); }
+    k.to('ckDark').loft(fw, { closed: false });
     // Floor, following the hull
     const F: V3[][] = [];
     for (const z of [...Z, w.zbc]) F.push([[-W(C.floor, z), C.floor, z], [W(C.floor, z), C.floor, z]]);
@@ -182,6 +220,117 @@ export abstract class Liner extends Deck {
     this.k.to('ckLiningD').box(dx, C.floor + dh, dz, 0.8, 0.04, 0.03);
     this.k.to('ckMetal').beam([dx + 0.3, C.floor + dh * 0.5, dz + 0.03], [dx + 0.18, C.floor + dh * 0.5, dz + 0.03], 0.02, 0.018);
     this.k.to('ckBlack').drum([dx, C.floor + dh * 0.78, dz + 0.01], [dx, C.floor + dh * 0.78, dz + 0.02], [[0, 0.012], [1, 0.012], [1, 0]], 10);
+  }
+
+  // ------------------------------------------------------------ fittings shared by the airliners
+  /** Round dial behind glass, with its ring and fasteners; `again` shows the same dial on the other pilot's side. */
+  protected round(id: string, P: Panel, x: number, y: number, d: number, draw: (c: CanvasRenderingContext2D, S: number, t: Telemetry) => void, again = false) {
+    const S = 220;
+    if (again) this.k.to('ckS' + id).quad(P.at(x - d / 2, y - d / 2, 0.003), P.at(x + d / 2, y - d / 2, 0.003), P.at(x + d / 2, y + d / 2, 0.003), P.at(x - d / 2, y + d / 2, 0.003), P.n, [0, 0, 1, 1]);
+    if (again) { P.holes.push([x, y, d, d]); this.well(P, x, y, d, d, -0.0006, 0.0032); this.frameBox(P, x, y, d + 0.01, d + 0.01, d, d, 0.004, 'ckBezel'); }
+    else this.screen(id, P, x, y, d, d, S, S, (c, t) => draw(c, S, t), { hz: 7, bezel: 0.005, depth: -0.003, analog: true, bright: () => this.S('dim.panel') * atmo.night });
+  }
+  /** Bearing of the next fix, else of the destination, for the heading dial. */
+  private toFix(): number | null {
+    const q = live.target, t = this.tel;
+    return q && t ? Math.atan2(q.x - t.x, q.z - t.z) : null;
+  }
+  /** Six standby dials under the displays of a pilot: speed, height, vertical speed, heading, radio height, cabin. */
+  protected dials(P: Panel, y: number, i: number, xs: number[], d = 0.076) {
+    const vmo = this.def.spec.vMax * KT, a = i > 0;
+    const L: [string, (c: CanvasRenderingContext2D, S: number, t: Telemetry) => void][] = [
+      ['rdSpd', (c, S, t) => drawAirspeed(c, S, t.ias * KT, vmo)],
+      ['rdAlt', (c, S, t) => drawAltimeter(c, S, t.altitude * FT, this.efis[0].std ? 1013 : this.efis[0].hpa)],
+      ['rdVs', (c, S, t) => drawVertical(c, S, t.verticalSpeed * FT * 60)],
+      ['rdHdg', (c, S, t) => drawRmi(c, S, t.heading, this.toFix())],
+      ['rdRa', (c, S, t) => drawRadio(c, S, t.agl * FT, this.efis[0].mins)],
+      ['rdCab', (c, S, t) => { const ft = t.altitude * FT, cab = Math.min(ft, ft < 1000 ? ft : 1000 + (ft - 1000) * 0.17), p = (h: number) => 14.7 * Math.pow(Math.max(0.05, 1 - h / 145442), 5.256); drawCabinAlt(c, S, cab, p(cab) - p(ft)); }],
+    ];
+    L.forEach(([id, fn], j) => { this.round(id, P, xs[j], y, d, fn, a); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.screw(xs[j] + sx * (d / 2 + 0.0065) * 0.96, y + sy * (d / 2 + 0.0065) * 0.96, 0.0022); });
+  }
+  /**
+   * Outboard panel of a pilot: loudspeaker volumes, keys to the most used functions of the game, wipers, map light,
+   * and an air outlet. Everything on it works.
+   */
+  protected sidePanel(P: Panel, i: number, lab: string) {
+    const txt = (x: number, y: number, s: string, sz = 0.0034) => P.text(x, y, s, sz, { color: lab, weight: 700 }), n = i + 1, st = settings;
+    const rule = (y: number, s: string) => { const w = s.length * 0.0021 + 0.01; txt(0, y, s, 0.0042); P.line([[-0.13, y], [-w, y]], lab, 0.0006); P.line([[w, y], [0.13, y]], lab, 0.0006); };
+    rule(0.235, 'AUDIO');
+    ([['radioVolume', 'VHF', 'Radio volume'], ['masterVolume', 'MASTER', 'Master volume'], ['engineVolume', 'ENG', 'Engine volume'], ['environmentVolume', 'AMBIENT', 'Ambience volume'], ['uiVolume', 'CHIMES', 'Chimes and buttons volume'], ['musicVolume', 'MUSIC', 'Music volume']] as const).forEach(([key, name, what], j) => {
+      const x = -0.085 + (j % 3) * 0.085, y = 0.2 - Math.floor(j / 3) * 0.055;
+      txt(x, y + 0.021, name);
+      this.knob(P, x, y, { id: `aud${n}.${key}`, label: T(what), size: 0.0095, get: () => st.get()[key], set: (q) => st.set({ [key]: q }), text: (q) => `${Math.round(q * 100)} %` });
+    });
+    rule(0.108, 'QUICK KEYS');
+    const keys = ([['ATC', 'radio', 'Talk to air traffic control'], ['COMMS', 'comms', 'Radio panel'], ['MAP', 'map', 'Navigation map'], ['VIEW', 'camera', 'Next camera'], ['HUD', 'hud', 'Toggle HUD'], ['TIME +', 'warpUp', 'Time faster (cruise)'], ['TIME \u2212', 'warpDown', 'Time slower'], ['DESCENT', 'skip', 'Skip to the descent'], ['PAUSE', 'pause', 'Pause']] as const).map(([name, act, what], j) => {
+      const x = -0.085 + (j % 3) * 0.085, y = 0.08 - Math.floor(j / 3) * 0.036, w = 0.066, h = 0.026;
+      this.cap(P, x, y, w, h, 0.005, 'ckBezel');
+      P.rect(x, y, w, h, { fill: '#23272b', stroke: '#7d868d', lw: 0.0009, r: 0.003 });
+      P.text(x, y, name, name.length > 6 ? 0.0056 : 0.0066, { color: '#f6f7f4', weight: 700 });
+      return { x, y, w, h, label: T(what), press: () => { this.bus?.sound('click'); this.bus?.press(act); } };
+    });
+    this.keypad(P, 0, 0.044, 0.26, 0.115, 'quick' + n, T('Quick keys'), keys);
+    rule(-0.03, 'WIPERS  \u00b7  LIGHT');
+    this.rotary(P, -0.07, -0.075, { id: 'wiper' + n, label: T('Windshield wipers (off, slow, fast)'), angles: [-0.8, 0, 0.8], labels: ['OFF', 'SLOW', 'FAST'], labelSize: 0.003, size: 0.012, get: () => this.wipers, set: (q) => { this.wipers = q; }, text: (q) => ['OFF', 'SLOW', 'FAST'][q] ?? '' });
+    txt(0.02, -0.052, 'FLOOD'); this.knob(P, 0.02, -0.075, { id: 'wl.flood' + n, label: T('Flood lights'), size: 0.0095, ...this.sw('dim.flood') });
+    txt(0.09, -0.052, 'DOME'); this.toggle(P, 0.09, -0.075, { id: 'wl.dome' + n, label: T('Dome light'), ...this.sw('lt.dome'), text: (q) => (q ? 'ON' : 'OFF') });
+    // Air outlet: ring and louvres
+    const c = P.at(0, -0.165), G = this.k, ring = (r: number, z0: number, z1: number, mat: string) => G.to(mat).drum(P.at(0, -0.165, -z0), P.at(0, -0.165, -z1), [[0, r], [1, r * 0.92], [1, r * 0.8]], 28);
+    ring(0.052, 0, 0.012, 'ckBezel');
+    for (let j = -3; j <= 3; j++) { const w = Math.sqrt(Math.max(0, 0.04 ** 2 - (j * 0.0115) ** 2)); G.to('ckBlack').beam(P.at(-w, -0.165 + j * 0.0115, -0.006), P.at(w, -0.165 + j * 0.0115, -0.006), 0.009, 0.0018); }
+    void c;
+    P.rect(0, -0.165, 0.08, 0.08, { fill: '#08090a', r: 0.04 });
+  }
+  /** Folding table under the displays (side-stick aircraft): a click slides it out towards the pilot. */
+  protected tray(P: Panel, x: number, y: number, w: number, i: number) {
+    let out = 0, q = 0;
+    P.rect(x, y, w + 0.02, 0.036, { fill: '#0c0d0e', r: 0.004 });
+    const o = P.at(x, y, 0.29), node = this.part('Tray' + i, o, (k) => {
+      k.to('ckGrey').box(0, -0.008, -0.145, w, 0.014, 0.29);
+      k.to('ckDark').box(0, -0.012, -0.292, w, 0.026, 0.008);
+      k.to('ckMetal').box(0, -0.004, -0.298, 0.07, 0.008, 0.006);
+    });
+    this.follow(node, (nd, dt) => { q += (out - q) * Math.min(1, dt * 6); nd.position.set(o[0], o[1], o[2] - q * 0.25); });
+    this.button(P, x, y - 0.032, 0.05, 0.012, { id: 'tray' + (i + 1), label: T('Folding table (in or out)'), mat: 'ckBezel', act: () => { out = 1 - out; }, text: () => (out ? T('out') : T('in')) });
+    P.text(x, y - 0.046, 'TABLE', 0.002, { color: '#e9ecea' });
+  }
+
+  /**
+   * Side console of a pilot, wall to knee, and what lies on it: oxygen mask box, document pocket with the quick
+   * reference handbook, cup holder, headset on its hook, torch. `x` is the edge on the pilot's side.
+   */
+  protected sideConsole(s: number, W: (y: number, z: number) => number, x: number, yt: number, floor: number, zs: number[], o: { front: number }) {
+    const k = this.k, rows = zs.map((z): V3[] => [[s * (W(yt, z) - 0.004), yt, z], [s * x, yt, z], [s * x, floor + 0.01, z]]), z0 = zs[0], cx = s * (x + 0.1);
+    k.to('ckSide').loft(rows, { closed: false });
+    // Closed at the front, rounded edge along the top, seams between the lids
+    const z1 = zs[zs.length - 1];
+    k.to('ckSide').quad([s * x, floor + 0.01, z1], [s * (W(floor + 0.01, z1) - 0.004), floor + 0.01, z1], [s * (W(yt, z1) - 0.004), yt, z1], [s * x, yt, z1], [0, 0, 1]);
+    k.to('ckRubber').beam([s * x, yt, z0], [s * x, yt, z1], 0.012, 0.012);
+    for (const z of [z0 + 0.32, z0 + 0.62]) k.to('ckBlack').box(s * (x + (W(yt, z) - x) / 2), yt + 0.0004, z, W(yt, z) - x - 0.02, 0.0006, 0.003);
+    // Oxygen mask in its box: doors, red grips, hose
+    const oz = z0 + 0.2;
+    k.to('ckGrey').box(cx, yt, oz, 0.15, 0.03, 0.18);
+    k.to('ckDark').box(cx, yt + 0.03, oz, 0.13, 0.004, 0.16);
+    for (const q of [-1, 1]) k.to('ckOxy').box(cx + q * 0.022, yt + 0.034, oz + 0.02, 0.022, 0.022, 0.07);
+    k.to('ckRubber').tube([[cx, yt + 0.04, oz - 0.03], [cx + 0.04, yt + 0.055, oz - 0.06], [cx + 0.055, yt + 0.045, oz - 0.02], [cx + 0.045, yt + 0.034, oz + 0.05]], 0.009, 8);
+    // Document pocket along the wall
+    const pz = z0 + 0.46, px = s * (W(yt + 0.05, pz) - 0.05);
+    k.to('ckDark').box(px, yt, pz, 0.05, 0.13, 0.24);
+    k.to('ckBook').box(px - s * 0.004, yt + 0.02, pz - 0.03, 0.018, 0.15, 0.16);
+    k.to('ckWhite').box(px + s * 0.012, yt + 0.02, pz + 0.02, 0.012, 0.135, 0.17);
+    // Cup holder with its cup, torch in its clip
+    const hz = o.front;
+    k.to('ckBlack').drum([cx, yt, hz], [cx, yt + 0.022, hz], [[0, 0.046], [1, 0.046], [1, 0.037], [0.2, 0.036]], 22);
+    k.to('ckWhite').drum([cx, yt + 0.004, hz], [cx, yt + 0.085, hz], [[0, 0.026], [1, 0.035], [1, 0.032], [0.8, 0.031], [0.8, 0]], 22);
+    k.to('ckBook').drum([cx, yt + 0.03, hz], [cx, yt + 0.05, hz], [[0, 0.0302], [1, 0.0322]], 22);
+    k.to('ckMetal').drum([px, yt + 0.03, hz - 0.08], [px, yt + 0.03, hz + 0.06], [[0, 0], [0, 0.013], [0.7, 0.013], [0.76, 0.019], [1, 0.019], [1, 0]], 14);
+    // Headset on its hook behind the side window
+    const wz = z0 + 0.1, wy = yt + 0.42, wx = s * (W(wy, wz) - 0.03), arc: V3[] = [];
+    k.to('ckMetal').beam([wx + s * 0.02, wy + 0.1, wz], [wx - s * 0.03, wy + 0.1, wz], 0.012, 0.008);
+    for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; arc.push([wx - s * 0.02, wy + Math.sin(a) * 0.095, wz + Math.cos(a) * 0.075]); }
+    k.to('ckBlack').tube(arc, 0.007, 8);
+    for (const q of [-1, 1]) k.to('ckLeather').drum([wx - s * 0.002, wy - 0.02, wz + q * 0.075], [wx - s * 0.045, wy - 0.02, wz + q * 0.075], [[0, 0.026], [0.2, 0.034], [0.85, 0.034], [1, 0.026], [1, 0]], 18);
+    k.to('ckBlack').tube([[wx - s * 0.03, wy - 0.03, wz + 0.075], [wx - s * 0.06, wy - 0.07, wz + 0.1], [wx - s * 0.075, wy - 0.075, wz + 0.05]], 0.0035, 6);
   }
 
   // ------------------------------------------------------------ crew seats
@@ -238,12 +387,14 @@ export abstract class Liner extends Deck {
       q.to('ckGrip').beam([0, 0.04, 0], [0, top - floor - 0.12, -0.05], 0.06, 0.05);
     });
     const hub: V3 = [0, top - floor - 0.1, -0.06];
-    const wheel = this.part('Wheel' + Math.round(x * 100), add(base, hub), (q) => {
+    // The wheel hangs from the column: its place is relative to it
+    const wheel = this.part('Wheel' + Math.round(x * 100), hub, (q) => {
       const G = q.to('ckGrip');
       G.drum([0, 0, 0.01], [0, 0, -0.05], [[0, 0.035], [0.5, 0.04], [1, 0.03], [1, 0]], 18);
       for (const h of [-1, 1]) G.tube([[h * 0.03, 0, -0.04], [h * 0.1, -0.025, -0.05], [h * 0.165, -0.01, -0.055], [h * 0.19, 0.04, -0.055], [h * 0.19, 0.1, -0.05], ...(o.horns === false ? [] : [[h * 0.17, 0.13, -0.045] as V3])], [0.016, 0.017, 0.019, 0.02, 0.021, 0.018].slice(0, o.horns === false ? 5 : 6), 10);
-      q.to('ckLogo').box(0, -0.012, -0.056, 0.06, 0.03, 0.006);
-      q.to('ckWhite').box(0, -0.006, -0.06, 0.04, 0.012, 0.002);
+      // Checklist card on the hub
+      q.to('ckGrip').box(0, -0.034, -0.054, 0.108, 0.068, 0.012);
+      q.to('ckCard').quad([-0.05, -0.03, -0.0606], [0.05, -0.03, -0.0606], [0.05, 0.03, -0.0606], [-0.05, 0.03, -0.0606], [0, 0, -1]);
     }, col);
     this.follow(col, (nd, dt, t, c) => { void t; nd.rotation.x += (c.pitch * 0.14 - nd.rotation.x) * Math.min(1, dt * 12); });
     this.follow(wheel, (nd, dt, t, c) => { void t; nd.rotation.z += (-c.roll * 1.2 - nd.rotation.z) * Math.min(1, dt * 12); });
