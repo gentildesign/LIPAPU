@@ -73,7 +73,7 @@ for (const id of ids.split(',')) {
     lines.push('| Vue | Appels de dessin (scène entière) | Maillages actifs | dont cockpit | Triangles | Images/s | Commandes cliquables |', '|---|---|---|---|---|---|---|');
     for (const v of info.views) {
       await goView(v); await sleep(2500);
-      await page.screenshot({ path: path.join(OUT, `${id}-${v}.jpg`), type: 'jpeg', quality: 84 });
+      await page.screenshot({ path: path.join(OUT, `${id}-${v}.jpg`), type: 'jpeg', quality: 84, timeout: 150000 });
       const r = await S(([W, H]) => {
         const { game, live } = window.__SIM__, c = game.session.cockpit, out = [];
         for (const k of c.controls) {

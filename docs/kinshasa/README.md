@@ -46,6 +46,13 @@ noms viennent d'articles de presse (mediacongo.net, actualite.cd). Les affiches 
 - 350 noms de lieux, d'arrêts, de marchés, de quartiers et de communes s'affichent quand on les survole. Ils viennent
   d'OpenStreetMap, avec quelques noms d'usage ajoutés dans `src/world/spots.ts`.
 
+- **Circulation** : autour du joueur, la plupart des véhicules cherchent les grands boulevards. Un sens de chaque avenue
+  est embouteillé et l'autre roule, pour que les deux se voient d'avion. Véhicules poussiéreux, plaques inventées.
+- **Sol** : les toits et les arbres peints dans les images du sol donnent une ville dense au loin. À moins de 1,7 km,
+  les arbres peints s'effacent (`terrain` dans `src/engine/Materials.ts`), car les arbres en volume prennent leur place.
+- **Mises à jour** : les fichiers de la ville portent une empreinte dans leur adresse (`src/world/data.ts`). Un joueur
+  qui revient reçoit la nouvelle ville sans vider son navigateur.
+
 ### Ce qui manque
 
 - **Les cités de l'ONATRA** : aucune carte ni source publique consultée ne donne leur emplacement. Seuls « Cité Onatra »
