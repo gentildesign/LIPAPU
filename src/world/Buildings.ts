@@ -386,7 +386,7 @@ export class BuildingField {
 const ruinKey = (b: BuildingRec) => `${Math.round(b.x * 4)}:${Math.round(b.z * 4)}`;
 
 /** Unit box without a floor: x,z in [-0.5, 0.5], y in [0, 1]. */
-function farBase(scene: Scene, name: string): Mesh {
+export function farBase(scene: Scene, name: string): Mesh {
   const p: number[] = [], n: number[] = [], i: number[] = [];
   const C = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
   for (let k = 0; k < 4; k++) {

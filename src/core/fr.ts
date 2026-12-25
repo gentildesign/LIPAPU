@@ -362,6 +362,8 @@ export const FR: Record<string, string> = {
   'Drag the map, wheel to zoom, click an airport': 'Glisser la carte, molette pour zoomer, cliquer un aéroport',
   'Natural Earth, NASA Blue Marble, OurAirports. Not for real navigation.': 'Natural Earth, NASA Blue Marble, OurAirports. Ne pas utiliser pour la navigation réelle.',
   'Map data © OpenStreetMap contributors. Radio voices: elevenlabs.io. Aircraft, airlines and liveries are fictional.': 'Données cartographiques © les contributeurs d’OpenStreetMap. Voix radio : elevenlabs.io. Avions, compagnies et livrées fictifs.',
+  'Capital: {0}': 'Capitale : {0}',
+  'Capital': 'Capitale',
   'Kinshasa is waking up…': 'Kinshasa se réveille…',
   'First mission': 'Première mission',
   'Choose where you leave from and where you land, the aircraft, the hour and the weather. The route draws itself on the map.': 'Choisissez d’où vous partez et où vous vous posez, l’avion, l’heure et la météo. La route se trace toute seule sur la carte.',

@@ -1,3 +1,4 @@
+import { drawFlag } from './flags';
 import { dec, T } from '@/core/i18n';
 import { clamp, clamp01, MS_TO_KMH, MS_TO_KT, M_TO_FT, wrapPi } from '@/core/math';
 import { live, mission, tel } from '@/game/state';
@@ -148,18 +149,23 @@ export function target(c: C, W: number, H: number, metric: boolean) {
   c.restore();
 }
 
-const KIND = { place: '', flyover: 'Flyover', roundabout: 'Roundabout', stop: 'Stop', quarter: 'Quarter', market: 'Marketplace', bridge: 'Bridge' } as const;
+const KIND = { place: '', flyover: 'Flyover', roundabout: 'Roundabout', stop: 'Stop', quarter: 'Quarter', market: 'Marketplace', bridge: 'Bridge', town: '', country: '' } as const;
 /** Name of the place just reached, large, then what it is and its quarter. */
 export function spot(c: C, x: number, y: number, small = false) {
   const s = live.spot, t = (performance.now() - live.spotAt) / 1000;
   if (!s || t > 4.6) return;
-  const a = Math.min(1, t * 4, (4.6 - t) * 1.6), q = tel.district, sub = [KIND[s.kind] && T(KIND[s.kind]), q && !s.name.includes(q) && !q.includes(s.name) ? q : ''].filter(Boolean).join('  ·  ');
+  const a = Math.min(1, t * 4, (4.6 - t) * 1.6), q = tel.district, sub = s.sub ?? [KIND[s.kind] && T(KIND[s.kind]), q && !s.name.includes(q) && !q.includes(s.name) ? q : ''].filter(Boolean).join('  ·  ');
   c.save();
   c.globalAlpha = Math.max(0, a);
   shade(c);
   text(c, s.name, x, y, sign(small ? 30 : s.rank === 1 ? 50 : 38), COL.white, 'center');
   const w = Math.min(130, c.measureText(s.name).width * 0.5) * Math.min(1, t * 2.4);
   c.fillStyle = COL.amber; c.fillRect(x - w / 2, y + 9, w, 3);
+  if (s.kind === 'country' && s.flag) {
+    const fw = small ? 54 : 78, fh = fw * 0.64, half = c.measureText(s.name).width / 2;
+    // Beside the name when there is room, above it on a small screen
+    if (small) drawFlag(c, s.flag, x - fw / 2, y - 44 - fh, fw, fh); else drawFlag(c, s.flag, x - half - fw - 22, y - fh + 7, fw, fh);
+  }
   if (sub) text(c, sub, x, y + (small ? 29 : 33), sign(small ? 16 : 20, 700), '#dfe5ea', 'center');
   c.restore();
 }
@@ -174,7 +180,7 @@ export function pins(c: C, W: number, H: number, metric: boolean, keep: [number,
     const w = c.measureText(m.s.name).width / 2 + 8, box: [number, number, number, number] = [x - w, y - 46, x + w, y + 2];
     if (used.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     used.push(box);
-    c.globalAlpha = clamp01(1.25 - m.d / 5200) * 0.92;
+    c.globalAlpha = clamp01(1.25 - m.d / (m.s.reach ?? 5200)) * 0.92;
     c.strokeStyle = 'rgba(244,246,247,.75)'; c.lineWidth = 1.2;
     c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x, y); c.stroke();
     text(c, m.s.name, x, y - 31, sign(17, 700), COL.white, 'center');

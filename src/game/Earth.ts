@@ -5,6 +5,7 @@ import { airLift, liftAir } from '@/weather/atmosphere';
 import type { Backdrop } from '@/world/Backdrop';
 import type { CityWorld } from '@/world/CityWorld';
 import { loadProgram } from '@/world/data';
+import { Lands } from '@/world/Lands';
 import type { World, WorldContext } from '@/world/World';
 
 /** Distances from a city centre, km: getting it ready, moving into its map, leaving it. */
@@ -82,7 +83,7 @@ export class Earth {
       return new Earth(ctx, await ProceduralWorld.load(RECIPES[id as FictionId], ctx), null);
     }
     const [{ CityWorld }, { Backdrop }, { Globe }] = await loadProgram(() => Promise.all([import('@/world/CityWorld'), import('@/world/Backdrop'), import('@/world/Globe')]));
-    const [globe, first] = await Promise.all([Globe.load(), id === 'route' ? null : CityWorld.load(ctx, id as CityId)]);
+    const [globe, first] = await Promise.all([Globe.load(), id === 'route' ? null : CityWorld.load(ctx, id as CityId), Lands.load()]);
     const back = new Backdrop(ctx.scene, ctx.mats, globe);
     if (first) return new Earth(ctx, first, back);
     const f = new GeoFrame(0, 15, 0);

@@ -4,7 +4,7 @@ import type { WorldId } from '@/core/types';
  * Names of the places one flies over: monuments, flyovers, roundabouts, bus stops and quarters. Rank 1 is what everyone
  * in town knows, 2 is a well-known crossing or market, 3 a bus stop or a small quarter.
  */
-export type SpotKind = 'place' | 'flyover' | 'roundabout' | 'stop' | 'quarter' | 'market' | 'bridge';
+export type SpotKind = 'place' | 'flyover' | 'roundabout' | 'stop' | 'quarter' | 'market' | 'bridge' | 'town' | 'country';
 export interface Spot {
   name: string;
   x: number;
@@ -13,6 +13,11 @@ export interface Spot {
   r: number;
   rank: 1 | 2 | 3;
   kind: SpotKind;
+  /** Second line, for countries and far towns, and the flag shown beside the name. */
+  sub?: string;
+  flag?: string;
+  /** Distance at which its pin has faded, metres. */
+  reach?: number;
 }
 
 type Row = [string, number, number, SpotKind, 1 | 2 | 3, number?];
