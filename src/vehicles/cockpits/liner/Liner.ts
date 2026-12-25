@@ -57,9 +57,11 @@ export abstract class Liner extends Deck {
     this.surface('ckCarpet', pal.floor, 0.98, 0, both);
     this.surface('ckHead', '#d9d4c8', 0.92, 0, both);
     this.surface('ckPost', '#5a5f64', 0.7, 0, both);
-    this.surface('ckSheep', '#7d7a74', 0.98, 0, (m) => { m.albedoTexture = this.b.canvas('ckFleece', 256, 256, (c) => {
-      c.fillStyle = '#d8d4cc'; c.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 9000; i++) { const q = Math.random(); c.strokeStyle = `rgba(${q > 0.45 ? '255,253,248' : '150,143,132'},${0.08 + Math.random() * 0.14})`; const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); c.stroke(); }
+    // Quilted grey cover: a beige fleece seen from above was taken for the ground showing through a hole
+    this.surface('ckSheep', '#6a6e75', 0.96, 0, (m) => { m.albedoTexture = this.b.canvas('ckFleece', 256, 256, (c) => {
+      c.fillStyle = '#c9ccd0'; c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 5000; i++) { const q = Math.random(); c.fillStyle = `rgba(${q > 0.5 ? '255,255,255' : '90,94,102'},${0.05 + Math.random() * 0.07})`; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 1); }
+      for (let i = 0; i < 256; i += 32) { c.fillStyle = 'rgba(28,30,35,.62)'; c.fillRect(i, 0, 2, 256); c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(i + 2, 0, 3, 256); c.fillStyle = 'rgba(28,30,35,.4)'; c.fillRect(i - 3, 0, 3, 256); }
     }); });
     this.surface('ckSide', pal.panel, 0.8, 0, both);
     this.surface('ckCard', '#e6e3d6', 0.8, 0, (m) => { m.albedoTexture = this.b.canvas('ckCheck', 512, 308, (c) => {
@@ -338,7 +340,7 @@ export abstract class Liner extends Deck {
   }
 
   // ------------------------------------------------------------ crew seats
-  /** Crew seat on its rails, with armrests and a sheepskin cover. */
+  /** Crew seat on its rails, with armrests and a quilted cover. */
   protected crewSeat(x: number, z: number, floor: number, inboard: number, color = 'ckSeat') {
     const k = this.k, sy = floor + 0.46;
     for (const s of [-0.17, 0.17]) k.to('ckMetal').beam([x + s, floor + 0.01, z + 0.25], [x + s, floor + 0.01, z - 0.45], 0.03, 0.02);
