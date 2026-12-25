@@ -18,9 +18,9 @@ Simulateur d'aviation civile en 3D, qui se joue directement dans le navigateur. 
 
 **Jouer en ligne : https://ultimate-simulator.vercel.app**
 
-![Un avion de Kongo Airways au-dessus du fleuve Congo, au coucher du soleil](docs/captures/vol.jpg)
+![Un ATK 72 au-dessus de Lingwala, avec le fleuve Congo et Brazzaville au fond](docs/captures/vol.jpg)
 
-![Le cockpit du long-courrier](docs/captures/cockpit.jpg)
+![Le cockpit de l'ATK 72 au-dessus de Kinshasa](docs/captures/cockpit.jpg)
 
 ![Le menu, avec la tour de l'Échangeur de Limete](docs/captures/menu.jpg)
 

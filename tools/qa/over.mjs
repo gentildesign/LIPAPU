@@ -22,7 +22,7 @@ try {
     const [k, ...r] = st.split(':'), a = r.join(':');
     if (k === 'wait') { const c = await T(); for (let i = 0; i < 120 && (await T()) - c < +a; i++) await sleep(300); }
     // Builds the town around the camera at once: without a graphics card the game would need minutes of its own time
-    else if (k === 'fill') { await S(async (ms) => { const w = window.__SIM__.game.world, c = window.__SIM__.game.stage.camera; for (let t = performance.now(), calm = 0; performance.now() - t < ms && calm < 4; ) { for (const b = performance.now(); performance.now() - b < 500; ) { const p = c.globalPosition; w.update(p.x, p.z, p.y, 60); if (w.settled?.()) { calm++; break; } calm = 0; } await new Promise((r) => setTimeout(r, 4)); } }, +(a || 40) * 1000); say('ville remplie'); }
+    else if (k === 'fill') { await S(async (ms) => { const w = window.__SIM__.game.world, c = window.__SIM__.game.stage.camera, e = window.__SIM__.game.engine, loops = [...e.activeRenderLoops]; e.stopRenderLoop(); for (let t = performance.now(), calm = 0; performance.now() - t < ms && calm < 4; ) { for (const b = performance.now(); performance.now() - b < 40; ) { const p = c.globalPosition; w.update(p.x, p.z, p.y, 60); if (w.settled?.()) { calm++; break; } calm = 0; } await new Promise((r) => setTimeout(r, 4)); } for (const l of loops) e.runRenderLoop(l); }, +(a || 40) * 1000); say('ville remplie'); }
     else if (k === 'shot') { await page.screenshot({ path: `tools/qa/out/${name}_${a}.jpg`, type: 'jpeg', quality: 84, timeout: 150000 }); say('photo', a); }
     else if (k === 'tap') { await page.keyboard.down(a); await sleep(250); await page.keyboard.up(a); await sleep(250); }
     else if (k === 'cam') await S((m) => window.__SIM__.game.session.rig.setMode(m), a);
