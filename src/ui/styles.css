@@ -99,8 +99,8 @@ hr { border: 0; border-top: 1px dashed rgba(226, 234, 240, 0.28); margin: 10px 0
 .opt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; margin-bottom: 3px; padding: 5px 12px 5px 25px; background: var(--row); font-size: 13.5px; }
 .opt::before { content: ''; position: absolute; left: 12px; top: 50%; width: 4px; height: 4px; margin-top: -2px; background: var(--steel); }
 .opt .k { flex: 1; min-width: 0; }
-.rename { display: flex; gap: 6px; margin-bottom: 3px; }
-.rename input[type='text'] { flex: 1; width: 0; min-height: 40px; }
+.rename { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 3px; }
+.rename input[type="text"] { flex: 1 1 9em; width: 0; min-width: 7.5em; min-height: 40px; }
 .rename button { min-height: 40px; padding: 0 10px; background: var(--row); font: 700 17px/1 var(--sign); text-transform: uppercase; }
 .rename button:hover, .rename button:focus-visible { background: var(--white); color: #0f1215; }
 .opt small { display: block; color: var(--steel); font-size: 12px; line-height: 1.35; }

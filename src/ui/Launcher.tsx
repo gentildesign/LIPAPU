@@ -126,7 +126,7 @@ function Rename({ d }: { d: VehicleDef }) {
         : <form className="rename" onSubmit={(e) => { e.preventDefault(); keep(edit); }}>
             <input type="text" autoFocus maxLength={NAME_MAX} spellCheck={false} value={edit} aria-label={T('Name of the aircraft')} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); } }} />
             <button type="submit">{T('Save')}</button>
-            <button type="button" onClick={() => keep('')}>{T('First name')}</button>
+            {own ? <button type="button" onClick={() => keep('')}>{T('First name')}</button> : <button type="button" onClick={() => { audio.play('back'); setEdit(null); }}>{T('Cancel')}</button>}
           </form>}
     </>
   );
