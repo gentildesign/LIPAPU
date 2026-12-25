@@ -25,7 +25,8 @@ import { buildEchangeur, PARK_A, PARK_B, parkTrees } from './landmarks/echangeur
 import { MONUMENTS } from './landmarks/monuments';
 import { landmarkMaterial } from './landmarks/materials';
 import { SITES, type Site } from './landmarks/sites';
-import { boulevard } from './landmarks/boulevard';
+import { boulevard, lumumba } from './landmarks/boulevard';
+import { islands, rings, type Island } from './landmarks/islands';
 import { citySpots, type Spot } from './spots';
 import { ferrisWheel } from './landmarks/wheel';
 import { MatrixList } from './InstancePool';
@@ -72,6 +73,7 @@ export class CityWorld implements World {
   readonly attribution: string;
   readonly landmarks: World['landmarks'];
   readonly spots: Spot[];
+  private isles: Island[] = [];
   readonly scenes: Scenes;
   readonly density = 1;
   readonly map: MapImage;
@@ -144,6 +146,8 @@ export class CityWorld implements World {
       for (const l of marks) if (l.id in MONUMENTS && l.id !== 'market') flatten(grid, l.x, l.z, Math.max(l.w, l.d) * 0.62, Math.max(l.w, l.d) * 0.62 + 110, gridHeight(grid, l.x, l.z));
     }
     for (const s of this.sites) if (s.flat) flatten(grid, s.x, s.z, s.flat, s.flat + 90, Math.max(1, gridHeight(grid, s.x, s.z)));
+    // Large roundabouts lie flat
+    if (id === 'kinshasa') for (const r of rings(roads)) if (r.r > 9) flatten(grid, r.x, r.z, r.r + 40, r.r + 130, Math.max(1, gridHeight(grid, r.x, r.z)));
     this.defs = this.airportDefs();
     for (const d of this.defs) { if (d.runways.some((r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) > 1200)) clearApproaches(grid, d, 5000); flattenAirfield(grid, d); await breathe(); }
     const paved = this.defs.map((d) => airfieldMask(d, 6)), open = this.defs.map((d) => airfieldMask(d, 34)), onField = (x: number, z: number) => paved.some((p) => p(x, z));
@@ -173,7 +177,9 @@ export class CityWorld implements World {
     // Footprints of the hand-made models, wings included
     const inSite = (s: (typeof this.sites)[number], x: number, z: number, m: number) => !!s.solids && Math.abs(s.x - x) < 420 && Math.abs(s.z - z) < 420 && s.solids.some(([w, d, , ox = 0, oz = 0, rot = 0]) => { const c = Math.cos(s.ang ?? 0), n = Math.sin(s.ang ?? 0), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n - ox, lz = dx * n + dz * c - oz, cr = Math.cos(rot), nr = Math.sin(rot); return Math.abs(lx * cr - lz * nr) < w / 2 + m && Math.abs(lx * nr + lz * cr) < d / 2 + m; });
     const kept = (s: Site & { x: number; z: number }, x: number, z: number) => !!s.keep && s.keep.some(([kx, kz, kr]) => (s.x + kx - x) ** 2 + (s.z + kz - z) ** 2 < kr * kr);
-    this.scatter.avoid = (x, z) => open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5) || kept(s, x, z));
+    this.isles = id === 'kinshasa' ? islands(roads, (x, z, r) => this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < r + 25)) : [];
+    const inIsle = (x: number, z: number, m: number) => this.isles.some((i) => Math.abs(i.x - x) < 60 && Math.abs(i.z - z) < 60 && Math.hypot(i.x - x, i.z - z) < i.r + m);
+    this.scatter.avoid = (x, z) => inIsle(x, z, 1) || open.some((p) => p(x, z)) || marks.some((l) => l.id in MONUMENTS && inRect(l, x, z, 1.12)) || this.sites.some((s) => Math.hypot(s.x - x, s.z - z) < (s.flat ?? s.clear) || inSite(s, x, z, 5) || kept(s, x, z));
     this.scatter.markets = marks.filter((l) => l.id === 'market').map((l) => ({ x: l.x, z: l.z, r: Math.max(l.w, l.d) / 2 }));
     this.roadField.onChunk = (k, c) => { this.scatter.roadChunk(k, c); this.onDeck?.(k, c?.deck ?? null); };
     await breathe();
@@ -189,7 +195,7 @@ export class CityWorld implements World {
       // Only what touches this square kilometre is worth testing against each of its buildings
       const cx = src.x0 + (i + 0.5) * src.size, cz = src.z0 + (j + 0.5) * src.size, touches = (x: number, z: number, r: number) => Math.abs(x - cx) < src.size / 2 + r + 60 && Math.abs(z - cz) < src.size / 2 + r + 60;
       const near = replaced.filter((l) => touches(l.x, l.z, Math.hypot(l.w, l.d) / 2)), halls = zones.filter((p) => p.some(([x, z]) => touches(x, z, 400))), park = !!this.tower && touches(this.tower.x, this.tower.z, Math.max(PARK_A, PARK_B)), sites = this.sites.filter((s) => touches(s.x, s.z, s.clear + (s.solids ? 320 : 0)));
-      const list = (await load(i, j)).filter((b) => !(b.fictional && (open.some((p) => p(b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
+      const list = (await load(i, j)).filter((b) => !inIsle(b.x, b.z, 2) && !(b.fictional && (open.some((p) => p(b.x, b.z)) || near.some((l) => inRect(l, b.x, b.z, 1.3)) || sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear + 7 || inSite(s, b.x, b.z, 8) || kept(s, b.x, b.z)))) && !(park && this.inPark(b.x, b.z, 6)) && !near.some((l) => inRect(l, b.x, b.z, l.id === 'market' ? 0.94 : 1.04)) && !sites.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.clear || inSite(s, b.x, b.z, 0)) && !halls.some((p) => inPoly(p, b.x, b.z)) && !onField(b.x, b.z) && !afloat(b));
       // Largest first: that is what stays when distant squares are thinned out
       return list.sort((a, b) => b.w * b.d * (1 + b.lv * 0.3) - a.w * a.d * (1 + a.lv * 0.3));
     };
@@ -329,6 +335,16 @@ export class CityWorld implements World {
       await breathe();
     }
     if (this.id === 'kinshasa') {
+      for (const i of this.isles) {
+        const y = this.height(i.x, i.z);
+        put('isle', i.kit, i.x, y, i.z, 0, 2600);
+        if (i.solid[0]) this.solids.push({ x: i.x, y, z: i.z, w: i.solid[0] * 2, d: i.solid[0] * 2, h: i.solid[1], ang: 0 });
+        if (atmo.night > 0.4) for (const [x, h, z] of i.lamps) G.add(i.x + x, y + h, i.z + z, 1.3, 0.9, 0.55, 1.1);
+        if (i.trees.length) { const m = new MatrixList(); for (const [, x, z, k] of i.trees) m.add(i.x + x, y, i.z + z, x * 7, k); this.scatter.pools.palm.set(-1000 - this.isles.indexOf(i), i.x, i.z, m.done()); }
+      }
+      await breathe();
+      for (const c of lumumba(this.roads, (x, z) => this.height(x, z))) { put('lumumba', c.kit, c.x, 0, c.z, 0, 4200); if (atmo.night > 0.4) for (const [x, y, z] of c.lamps) G.add(x, y, z, 1.3, 0.9, 0.55, 1.1); }
+      await breathe();
       // Median, double lamps and palms of the Boulevard du 30 Juin
       const bd = boulevard(this.roads, (x, z) => this.height(x, z));
       put('bd30', bd.kit, 0, 0, 0, 0);

@@ -6,6 +6,7 @@ import { open, OUT, sleep } from './browser.mjs';
 export const VIEWS = {
   // Streets seen from a low aircraft: avenues, jams, stops, squares
   trafic: [['@-4.34145,15.31400', 60, 150, 26, 2], ['@-4.36520,15.34180', 170, 60, 45, 3], ['@-4.30705,15.29530', 130, 120, 40, 2], ['@-4.30140,15.31750', 120, 200, 40, 6], ['@-4.36700,15.34550', 70, 240, 14, 3], ['@-4.32790,15.26690', 90, 160, 30, 2]],
+  ronds: [['@-4.38985,15.31480', 90, 200, 34, 4], ['@-4.34807,15.30670', 90, 150, 28, 4], ['@-4.31859,15.33229', 80, 60, 26, 4], ['@-4.36724,15.32049', 70, 330, 24, 4], ['@-4.39560,15.38830', 90, 300, 14, 3], ['@-4.33370,15.25850', 150, 200, 45, 4]],
   ponts: [['@-4.31090,15.28853', 120, 150, 26, 4], ['@-4.35034,15.21195', 90, 60, 14, 3], ['@-4.38502,15.36050', 120, 200, 22, 4], ['@-4.32058,15.27468', 130, 30, 30, 4], ['@-4.39873,15.39654', 110, 340, 18, 4], ['@-4.39316,15.38186', 130, 100, 30, 4]],
   // Kinshasa district by district; "@lat,lon" instead of a landmark
   quartiers: [['@-4.3445,15.3045', 420, 160, 170, 5], ['@-4.3885,15.3400', 420, 200, 150, 5], ['@-4.3290,15.2720', 460, 220, 150, 10], ['@-4.3650,15.2480', 560, 200, 190, 10], ['@-4.4150,15.3900', 480, 160, 180, 5], ['@-4.3245,15.3190', 420, 210, 130, 10]],
@@ -42,7 +43,7 @@ if (process.argv[1]?.endsWith('city.mjs')) {
   const cols = 3, queue = ids.map((id) => id), done = {};
   const one = async (key) => {
     // "set:0,2" would clash with the list separator: "set:0-2" takes a range, so that sets can be split between browsers
-    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['ponts', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
+    const [id, range] = key.split(':'), [from, to] = range ? range.split('-').map(Number) : [0, 99], c = ['ponts', 'ronds', 'brazza', 'gombe', 'kin3d', 'kin3dnear', 'bd30', 'bd30near', 'toits', 'rues', 'hautes', 'quartiers', 'fleuve', 'pistes', 'arbres', 'lieux1', 'lieux2', 'lieux3', 'trafic'].includes(id) ? 'kinshasa' : id, { browser, page, errors } = await open({ url: `http://localhost:5173/dev/showroom.html?c=${c}&t=${time}&w=${weather}&life=${process.env.LIFE ?? 1}`, width: W, height: H, settings: { quality: process.env.Q ?? 'high', adaptive: false } });
     done[key] = [];
     try {
       for (let k = 0; !(await page.evaluate(() => !!window.__SIM__?.world)); k++) { const e = bad.find((b) => b.startsWith(id + ': [boot]')); if (e || k > 150) throw new Error(e ? 'the city did not load' : 'no answer after 60 s'); await sleep(400); }

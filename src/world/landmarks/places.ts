@@ -110,7 +110,7 @@ function tent(k: Kit, x: number, z: number, w: number, a: number, mat = 'tissu')
   for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const u = (i * w) / 2, v = (j * w) / 2; k.to('metal').cyl(x + u * Math.cos(a) - v * Math.sin(a), 0, z + u * Math.sin(a) + v * Math.cos(a), 0.04, 2.7, 5); }
 }
 /** Filling station canopy with its pumps. */
-function canopy(k: Kit, x: number, z: number, L: number, W: number, a: number, band: string) {
+export function canopy(k: Kit, x: number, z: number, L: number, W: number, a: number, band: string) {
   const c = Math.cos(a), s = Math.sin(a);
   obox(k.to('blanc'), x, 5, z, L, 0.9, W, a);
   obox(k.to(band), x, 5.18, z, L + 0.12, 0.5, W + 0.12, a, 15);
@@ -118,7 +118,7 @@ function canopy(k: Kit, x: number, z: number, L: number, W: number, a: number, b
   for (const u of [-0.32, 0, 0.32]) { obox(k.to(band), x + u * L * c, -0.1, z + u * L * s, 0.8, 1.7, 0.55, a); obox(k.to('dallage'), x + u * L * c, -0.3, z + u * L * s, 3, 0.45, 1.1, a); }
 }
 /** Obelisk in stepped courses, as on the Place de la Victoire. */
-function steppedObelisk(k: Kit, x: number, z: number, y: number, h: number) {
+export function steppedObelisk(k: Kit, x: number, z: number, y: number, h: number) {
   const st = k.to('pierreG'), da = k.to('pierreS');
   for (let i = 0; i < 3; i++) st.box(x, y + i * 0.45, z, 9 - i * 1.7, 0.45, 9 - i * 1.7);
   let w = 4.6, yy = y + 1.35;
